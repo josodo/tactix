@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>Mando Táctico de Enjambre de Drones - Meta Quest 3/3S (WebXR)</title>
+  <title>Mando Táctico de Enjambre de Drones - Meta Quest 3/3S (WebXR v3)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap');
@@ -74,11 +74,11 @@
         <div class="flex items-center gap-2.5 mb-1">
           <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse"></span>
           <h1 class="text-sm sm:text-base font-bold tracking-wider uppercase text-sky-300 font-mono-tech">
-            SWARM-OPS MR // QUEST 3/3S
+            SWARM-OPS MR v3 // QUEST 3/3S
           </h1>
         </div>
         <p class="text-xs text-slate-300 leading-relaxed">
-          Consola táctica de defensa en Realidad Mixta. Escala del tablero: <span class="text-sky-300 font-mono-tech">1.20m = 60m × 60m</span> (1m táctico = 2cm).
+          Consola táctica de defensa en Realidad Mixta. Escala: <span class="text-sky-300 font-mono-tech">1.20m = 60m × 60m</span>. Oclusión de mano real y cámaras 3D activas.
         </p>
 
         <div class="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-700/60 text-center font-mono-tech">
@@ -133,29 +133,23 @@
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
         <div class="bg-slate-900/75 border border-red-500/30 rounded-xl p-3">
-          <div class="font-bold text-red-400 mb-1 flex items-center gap-1.5">
-            <span>1. DESPLAZAMIENTO (2.0s)</span>
-          </div>
+          <div class="font-bold text-red-400 mb-1">1. DESPLAZAMIENTO (2.0s)</div>
           <p class="text-slate-300 leading-snug">
-            <strong>Quest:</strong> Toca el mapa con el <em>dedo índice</em> quieto durante <strong>2s</strong>.<br>
+            <strong>Quest:</strong> Apunta solo con el <em>índice</em> (otros dedos recogidos) quieto <strong>2s</strong>.<br>
             <strong>PC:</strong> Mantén <em>Clic Izquierdo</em> quieto 2s sobre el mapa.
           </p>
         </div>
         <div class="bg-slate-900/75 border border-cyan-500/30 rounded-xl p-3">
-          <div class="font-bold text-cyan-400 mb-1 flex items-center gap-1.5">
-            <span>2. VIGILANCIA PERIMETRAL</span>
-          </div>
+          <div class="font-bold text-cyan-400 mb-1">2. VIGILANCIA (≥85% CÍRCULO)</div>
           <p class="text-slate-300 leading-snug">
-            <strong>Quest:</strong> Desliza el <em>dedo índice</em> dibujando un círculo en el mapa.<br>
-            <strong>PC:</strong> Arrastra con <em>Clic Izquierdo</em> formando un círculo. Despliega drones cada ≤5m y sus cámaras.
+            <strong>Quest:</strong> Extiende <em>índice + corazón</em> y traza al menos el 85% del círculo.<br>
+            <strong>PC:</strong> Arrastra con <em>Clic Izquierdo</em> cerrando al menos el 85%.
           </p>
         </div>
         <div class="bg-slate-900/75 border border-amber-500/30 rounded-xl p-3">
-          <div class="font-bold text-amber-400 mb-1 flex items-center gap-1.5">
-            <span>3. ATAQUE COORDINADO (3.0s)</span>
-          </div>
+          <div class="font-bold text-amber-400 mb-1">3. ATAQUE COORDINADO (3.0s)</div>
           <p class="text-slate-300 leading-snug">
-            <strong>Quest:</strong> Mantén el <em>puño cerrado</em> sobre el objetivo durante <strong>3s</strong>.<br>
+            <strong>Quest:</strong> Mantén el <em>puño cerrado</em> (centro en la palma) <strong>3s</strong>.<br>
             <strong>PC:</strong> Mantén <em>Clic Derecho</em> (o tecla <code>F</code>) 3s sobre el blanco.
           </p>
         </div>
@@ -176,6 +170,8 @@
       ATTACK_HOLD_TIME: 3.0,
       TOUCH_TOLERANCE_M: 0.030,
       DRAW_MIN_RADIUS_M: 0.055,
+      MIN_CIRCLE_COVERAGE: 0.85,        // Solo completa si falta <= 15% del círculo
+      MAX_RADIAL_VARIANCE_RATIO: 0.40,  // Rechaza líneas rectas y zigzags
       ENTER_HEIGHT_M: 0.060,
       EXIT_HEIGHT_M: 0.160,
       DRAW_GRACE_PERIOD_S: 0.320,
@@ -183,7 +179,9 @@
       MIN_VERTEX_DIST_M: 0.015,
       AUTO_SNAP_DIST_M: 0.065,
       AUTO_SNAP_MIN_POINTS: 12,
-      DRONE_CRUISE_ALTITUDE: 0.14,
+      DRONE_CRUISE_ALTITUDE: 0.14,      // Altura normal (7m tácticos)
+      DRONE_SURVEILLANCE_ALTITUDE: 0.28,// Doble altura al vigilar (14m tácticos)
+      DRONE_CAM_FOV: 78,                // Gran angular para menos zoom y mayor cobertura
       TABLE_HEIGHT_XR: 0.88,
       TABLE_DISTANCE_XR: -0.68
     };
@@ -210,7 +208,7 @@
         duration: 5.5
       },
       interaction: {
-        type: 'NONE',
+        type: 'NONE', // 'NONE' | 'TOUCH_HOLD' | 'DRAWING_CIRCLE' | 'FIST_HOLD'
         handIndex: -1,
         startPos: new THREE.Vector3(),
         currentPos: new THREE.Vector3(),
@@ -220,7 +218,8 @@
         graceTimer: 0,
         drawPoints: [],
         lastDrawPoint: new THREE.Vector3()
-      }
+      },
+      invalidDrawFlashTimer: 0
     };
 
     const container = document.getElementById('canvas-container');
@@ -246,7 +245,7 @@
     controls.minDistance = 0.45;
     controls.maxDistance = 3.2;
 
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.35);
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.4);
     scene.add(hemiLight);
 
     const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
@@ -556,12 +555,12 @@
         const coneMat = new THREE.MeshBasicMaterial({
           color: 0x22d3ee,
           transparent: true,
-          opacity: 0.14,
+          opacity: 0.11,
           side: THREE.DoubleSide,
           depthWrite: false
         });
-        const sensorCone = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.11, 16, 1, true), coneMat);
-        sensorCone.position.y = -0.055;
+        const sensorCone = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.24, 16, 1, true), coneMat);
+        sensorCone.position.y = -0.12;
         sensorCone.visible = false;
         root.add(sensorCone);
 
@@ -710,43 +709,105 @@
     impactGroup.add(impactSphere, impactShockwave);
     tacticalRoot.add(impactGroup);
 
+    // =========================================================================
+    // MONITORES CON CÁMARAS 3D REALES (GRAN ANGULAR, MENOS ZOOM)
+    // =========================================================================
     const monitorsGroup = new THREE.Group();
     tacticalRoot.add(monitorsGroup);
 
     const droneMonitors = [];
     const monitorColors = ['#38bdf8', '#22d3ee', '#34d399', '#a78bfa', '#f472b6', '#fbbf24', '#60a5fa', '#2dd4bf'];
+    let cameraRenderCursor = 0;
+
+    function createCameraOverlayTexture(droneIndex, accent) {
+      const c = document.createElement('canvas');
+      c.width = 256;
+      c.height = 176;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, c.width, c.height);
+
+      // Barra superior semitransparente
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+      ctx.fillRect(0, 0, 256, 24);
+      ctx.fillStyle = accent;
+      ctx.font = 'bold 12px monospace';
+      ctx.fillText(`CAM-D${droneIndex + 1} [GRAN ANGULAR]`, 8, 16);
+
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(218, 12, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillText('LIVE', 226, 16);
+
+      // Retícula central sutil
+      ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(116, 94);
+      ctx.lineTo(140, 94);
+      ctx.moveTo(128, 82);
+      ctx.lineTo(128, 106);
+      ctx.stroke();
+
+      // Esquinas de encuadre
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2;
+      const b = 12;
+      ctx.beginPath();
+      ctx.moveTo(8, 32 + b); ctx.lineTo(8, 32); ctx.lineTo(8 + b, 32);
+      ctx.moveTo(248 - b, 32); ctx.lineTo(248, 32); ctx.lineTo(248, 32 + b);
+      ctx.moveTo(8, 168 - b); ctx.lineTo(8, 168); ctx.lineTo(8 + b, 168);
+      ctx.moveTo(248 - b, 168); ctx.lineTo(248, 168); ctx.lineTo(248, 168 - b);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
 
     function createDroneMonitor(droneIndex) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 176;
-      const ctx = canvas.getContext('2d');
-      const texture = new THREE.CanvasTexture(canvas);
+      const renderTarget = new THREE.WebGLRenderTarget(256, 176, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter
+      });
+      const droneCamera = new THREE.PerspectiveCamera(CONFIG.DRONE_CAM_FOV, 256 / 176, 0.015, 6.0);
+      const accent = monitorColors[droneIndex % monitorColors.length];
 
       const panelGroup = new THREE.Group();
       panelGroup.visible = false;
 
       const frame = new THREE.Mesh(
-        new THREE.BoxGeometry(0.21, 0.145, 0.006),
+        new THREE.BoxGeometry(0.22, 0.155, 0.006),
         new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.8 })
       );
       panelGroup.add(frame);
 
       const screen = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.198, 0.134),
-        new THREE.MeshBasicMaterial({ map: texture })
+        new THREE.PlaneGeometry(0.208, 0.143),
+        new THREE.MeshBasicMaterial({ map: renderTarget.texture })
       );
       screen.position.z = 0.0036;
       panelGroup.add(screen);
 
+      const overlay = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.208, 0.143),
+        new THREE.MeshBasicMaterial({
+          map: createCameraOverlayTexture(droneIndex, accent),
+          transparent: true,
+          depthWrite: false
+        })
+      );
+      overlay.position.z = 0.0044;
+      panelGroup.add(overlay);
+
       monitorsGroup.add(panelGroup);
       return {
         droneIndex,
-        canvas,
-        ctx,
-        texture,
+        renderTarget,
+        camera: droneCamera,
         group: panelGroup,
-        accent: monitorColors[droneIndex % monitorColors.length]
+        accent
       };
     }
 
@@ -755,8 +816,8 @@
     }
 
     function updateSurveillanceMonitorsLayout(activeCount) {
-      const width = 0.21;
-      const height = 0.145;
+      const width = 0.22;
+      const height = 0.155;
       const gapX = 0.022;
       const gapY = 0.022;
       const cols = Math.min(activeCount, 4);
@@ -774,7 +835,7 @@
         const totalRowWidth = itemsInThisRow * width + (itemsInThisRow - 1) * gapX;
 
         const x = -totalRowWidth / 2 + width / 2 + col * (width + gapX);
-        const y = 0.34 + row * (height + gapY);
+        const y = 0.42 + row * (height + gapY);
         const z = -CONFIG.BOARD_SIZE_M / 2 + 0.04;
 
         mon.group.position.set(x, y, z);
@@ -782,79 +843,68 @@
       }
     }
 
-    function renderDroneCameraFeeds(elapsedTime) {
-      if (!state.surveillance.active) return;
+    const tmpWorldDronePos = new THREE.Vector3();
+    const tmpWorldLookTarget = new THREE.Vector3();
 
-      for (let i = 0; i < state.surveillance.assignedCount; i++) {
-        const mon = droneMonitors[i];
-        const drone = drones[i];
-        const ctx = mon.ctx;
-        const w = mon.canvas.width;
-        const h = mon.canvas.height;
+    function renderDroneCameraFeeds() {
+      if (!state.surveillance.active || state.surveillance.assignedCount <= 0) return;
 
-        ctx.fillStyle = '#04121c';
-        ctx.fillRect(0, 0, w, h);
+      const count = state.surveillance.assignedCount;
+      const camerasPerFrame = Math.min(2, count);
 
-        const dx = drone.mesh.position.x;
-        const dz = drone.mesh.position.z;
-        const distRiver = Math.abs(dx - getRiverCenterX(dz));
+      const prevXrEnabled = renderer.xr.enabled;
+      renderer.xr.enabled = false;
 
-        ctx.fillStyle = distRiver < 0.12 ? '#0c4a6e' : '#143326';
-        ctx.fillRect(10, 28, w - 20, h - 48);
+      const prevMonitorsVis = monitorsGroup.visible;
+      monitorsGroup.visible = false;
 
-        ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
-        ctx.lineWidth = 1;
-        const scrollY = (elapsedTime * 22 + i * 17) % 24;
-        for (let gy = 28 + scrollY; gy < h - 20; gy += 24) {
-          ctx.beginPath();
-          ctx.moveTo(10, gy);
-          ctx.lineTo(w - 10, gy);
-          ctx.stroke();
-        }
-        for (let gx = 24; gx < w - 10; gx += 32) {
-          ctx.beginPath();
-          ctx.moveTo(gx, 28);
-          ctx.lineTo(gx, h - 20);
-          ctx.stroke();
-        }
+      // Ocultar temporalmente oclusores y cursores de manos durante la captura de cámaras de drones
+      handOccluderGroups.forEach(g => { g.visible = false; });
+      handCursors.forEach(c => { c.userData.prevVis = c.visible; c.visible = false; });
 
-        const radarX = w / 2 + Math.sin(elapsedTime * 1.4 + i) * 38;
-        const radarY = h / 2 + 6 + Math.cos(elapsedTime * 1.1 + i) * 18;
-        ctx.strokeStyle = mon.accent;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(radarX - 16, radarY - 12, 32, 24);
+      renderer.setClearColor(0x060b12, 1);
 
-        ctx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
-        ctx.beginPath();
-        ctx.moveTo(w / 2 - 14, h / 2 + 6);
-        ctx.lineTo(w / 2 + 14, h / 2 + 6);
-        ctx.moveTo(w / 2, h / 2 - 8);
-        ctx.lineTo(w / 2, h / 2 + 20);
-        ctx.stroke();
+      for (let step = 0; step < camerasPerFrame; step++) {
+        const idx = (cameraRenderCursor + step) % count;
+        const mon = droneMonitors[idx];
+        const drone = drones[idx];
 
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-        ctx.fillRect(0, 0, w, 24);
-        ctx.fillStyle = mon.accent;
-        ctx.font = 'bold 12px monospace';
-        ctx.fillText(`CAM-D${i + 1} [EO/IR]`, 10, 16);
+        drone.mesh.visible = false;
+        drone.mesh.getWorldPosition(tmpWorldDronePos);
+        mon.camera.position.copy(tmpWorldDronePos);
+        mon.camera.position.y -= 0.015;
 
-        if (Math.floor(elapsedTime * 2) % 2 === 0) {
-          ctx.fillStyle = '#ef4444';
-          ctx.beginPath();
-          ctx.arc(w - 42, 12, 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillText('REC', w - 34, 16);
+        // Mirar hacia el terreno justo debajo del dron con ligera orientación al centro del perímetro
+        const localLookX = THREE.MathUtils.lerp(drone.mesh.position.x, state.surveillance.center.x, 0.25);
+        const localLookZ = THREE.MathUtils.lerp(drone.mesh.position.z, state.surveillance.center.z, 0.25);
+        const localLookY = getTerrainHeight(localLookX, localLookZ);
+        tmpWorldLookTarget.set(localLookX, localLookY, localLookZ);
+        tacticalRoot.localToWorld(tmpWorldLookTarget);
 
-        const tacX = (dx * MAP_TO_TACTICAL).toFixed(1);
-        const tacZ = (dz * MAP_TO_TACTICAL).toFixed(1);
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '10px monospace';
-        ctx.fillText(`POS: ${tacX}m, ${tacZ}m | ALT: 7.0m`, 10, h - 7);
+        mon.camera.lookAt(tmpWorldLookTarget);
+        mon.camera.updateMatrixWorld();
 
-        mon.texture.needsUpdate = true;
+        renderer.setRenderTarget(mon.renderTarget);
+        renderer.clear();
+        renderer.render(scene, mon.camera);
+
+        drone.mesh.visible = true;
       }
+
+      cameraRenderCursor = (cameraRenderCursor + camerasPerFrame) % count;
+
+      renderer.setRenderTarget(null);
+      if (state.isXR) {
+        renderer.setClearColor(0x000000, 0);
+      } else {
+        renderer.setClearColor(0x060b12, 1);
+      }
+
+      monitorsGroup.visible = prevMonitorsVis;
+      handOccluderGroups.forEach(g => { g.visible = state.isXR; });
+      handCursors.forEach(c => { c.visible = !!c.userData.prevVis; });
+
+      renderer.xr.enabled = prevXrEnabled;
     }
 
     function updateHUD() {
@@ -883,6 +933,57 @@
         dronesEl.textContent = '8 / 8 ACT';
         perimEl.textContent = '-- m';
       }
+    }
+
+    // =========================================================================
+    // VALIDACIÓN ESTRICTA DE CÍRCULO (SOLO COMPLETAR SI FALTA <= 15%)
+    // =========================================================================
+    function evaluateCircleGeometry(points) {
+      if (!points || points.length < 10) return { valid: false, coverage: 0 };
+
+      const center = new THREE.Vector3();
+      points.forEach(p => center.add(p));
+      center.divideScalar(points.length);
+
+      let avgRadius = 0;
+      const radii = [];
+      for (const p of points) {
+        const r = Math.hypot(p.x - center.x, p.z - center.z);
+        radii.push(r);
+        avgRadius += r;
+      }
+      avgRadius /= points.length;
+
+      if (avgRadius < CONFIG.DRAW_MIN_RADIUS_M) {
+        return { valid: false, coverage: 0 };
+      }
+
+      // Comprobar dispersión radial para rechazar líneas rectas
+      let variance = 0;
+      for (const r of radii) {
+        variance += (r - avgRadius) ** 2;
+      }
+      const stdDev = Math.sqrt(variance / radii.length);
+      const radialVarianceRatio = stdDev / avgRadius;
+      if (radialVarianceRatio > CONFIG.MAX_RADIAL_VARIANCE_RATIO) {
+        return { valid: false, coverage: 0 };
+      }
+
+      // Calcular ángulo barrido neto alrededor del centroide
+      let sweptAngle = 0;
+      for (let i = 1; i < points.length; i++) {
+        const a0 = Math.atan2(points[i - 1].z - center.z, points[i - 1].x - center.x);
+        const a1 = Math.atan2(points[i].z - center.z, points[i].x - center.x);
+        let diff = a1 - a0;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        sweptAngle += diff;
+      }
+
+      const coverage = Math.abs(sweptAngle) / (Math.PI * 2);
+      const valid = coverage >= CONFIG.MIN_CIRCLE_COVERAGE;
+
+      return { valid, coverage, center, avgRadius };
     }
 
     function commandWaypoint(localPos) {
@@ -918,22 +1019,18 @@
     }
 
     function commandSurveillance(points) {
-      if (points.length < 6) return;
+      const check = evaluateCircleGeometry(points);
+      if (!check.valid) {
+        // Rechazar trazo incompleto (<85%) con aviso visual breve en rojo
+        drawLineMat.color.setHex(0xef4444);
+        state.invalidDrawFlashTimer = 0.35;
+        return false;
+      }
 
-      const center = new THREE.Vector3();
-      points.forEach(p => center.add(p));
-      center.divideScalar(points.length);
-
-      let avgRadius = 0;
-      points.forEach(p => {
-        avgRadius += Math.hypot(p.x - center.x, p.z - center.z);
-      });
-      avgRadius /= points.length;
-
-      if (avgRadius < CONFIG.DRAW_MIN_RADIUS_M) return;
+      const center = check.center.clone();
+      let avgRadius = Math.min(check.avgRadius, 0.45);
 
       const half = CONFIG.BOARD_SIZE_M / 2 - 0.05;
-      avgRadius = Math.min(avgRadius, 0.45);
       center.x = THREE.MathUtils.clamp(center.x, -half + avgRadius, half - avgRadius);
       center.z = THREE.MathUtils.clamp(center.z, -half + avgRadius, half - avgRadius);
       center.y = getTerrainHeight(center.x, center.z);
@@ -1009,6 +1106,7 @@
 
       updateSurveillanceMonitorsLayout(requiredDrones);
       updateHUD();
+      return true;
     }
 
     function commandAttack(localPos) {
@@ -1071,51 +1169,154 @@
       updateHUD();
     }
 
+    // =========================================================================
+    // OCLUSOR DE MANO REAL (DEPTH-ONLY) + RECONOCIMIENTO DE GESTOS WEBXR
+    // =========================================================================
+    const HAND_BONE_PAIRS = [
+      ['wrist', 'thumb-metacarpal'], ['thumb-metacarpal', 'thumb-phalanx-proximal'], ['thumb-phalanx-proximal', 'thumb-phalanx-distal'], ['thumb-phalanx-distal', 'thumb-tip'],
+      ['wrist', 'index-finger-metacarpal'], ['index-finger-metacarpal', 'index-finger-phalanx-proximal'], ['index-finger-phalanx-proximal', 'index-finger-phalanx-intermediate'], ['index-finger-phalanx-intermediate', 'index-finger-phalanx-distal'], ['index-finger-phalanx-distal', 'index-finger-tip'],
+      ['wrist', 'middle-finger-metacarpal'], ['middle-finger-metacarpal', 'middle-finger-phalanx-proximal'], ['middle-finger-phalanx-proximal', 'middle-finger-phalanx-intermediate'], ['middle-finger-phalanx-intermediate', 'middle-finger-phalanx-distal'], ['middle-finger-phalanx-distal', 'middle-finger-tip'],
+      ['wrist', 'ring-finger-metacarpal'], ['ring-finger-metacarpal', 'ring-finger-phalanx-proximal'], ['ring-finger-phalanx-proximal', 'ring-finger-phalanx-intermediate'], ['ring-finger-phalanx-intermediate', 'ring-finger-phalanx-distal'], ['ring-finger-phalanx-distal', 'ring-finger-tip'],
+      ['wrist', 'pinky-finger-metacarpal'], ['pinky-finger-metacarpal', 'pinky-finger-phalanx-proximal'], ['pinky-finger-phalanx-proximal', 'pinky-finger-phalanx-intermediate'], ['pinky-finger-phalanx-intermediate', 'pinky-finger-phalanx-distal'], ['pinky-finger-phalanx-distal', 'pinky-finger-tip']
+    ];
+
+    const occluderMat = new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: true
+    });
+    const boneCylinderGeo = new THREE.CylinderGeometry(1, 1, 1, 8);
+    const palmOccluderGeo = new THREE.SphereGeometry(0.044, 12, 10);
+    const upAxis = new THREE.Vector3(0, 1, 0);
+    const tmpBoneDir = new THREE.Vector3();
+    const tmpBoneMid = new THREE.Vector3();
+
     const hands = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
     const handCursors = [];
+    const handOccluderGroups = [];
 
     hands.forEach((hand) => {
       scene.add(hand);
 
-      const jointMeshes = {};
-      const jointGeo = new THREE.SphereGeometry(0.0055, 8, 8);
-      const jointMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 });
-      const trackedJointNames = [
-        'wrist', 'thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip'
-      ];
-      trackedJointNames.forEach(jName => {
-        const jm = new THREE.Mesh(jointGeo, jointMat);
-        jm.visible = false;
-        scene.add(jm);
-        jointMeshes[jName] = jm;
-      });
-      hand.userData.jointMeshes = jointMeshes;
+      // Grupo oclusor invisible que recorta el mapa para dejar ver la mano real
+      const occGroup = new THREE.Group();
+      occGroup.visible = false;
+      scene.add(occGroup);
 
+      const boneMeshes = HAND_BONE_PAIRS.map(([a, b]) => {
+        const m = new THREE.Mesh(boneCylinderGeo, occluderMat);
+        m.renderOrder = -10;
+        m.visible = false;
+        occGroup.add(m);
+        return { a, b, mesh: m };
+      });
+
+      const palmMesh = new THREE.Mesh(palmOccluderGeo, occluderMat);
+      palmMesh.renderOrder = -10;
+      palmMesh.scale.set(1.05, 0.42, 1.15);
+      palmMesh.visible = false;
+      occGroup.add(palmMesh);
+
+      hand.userData.occBones = boneMeshes;
+      hand.userData.occPalm = palmMesh;
+      handOccluderGroups.push(occGroup);
+
+      // Cursor táctico proyectado sobre el mapa (siempre visible encima del tablero)
       const cursor = new THREE.Mesh(
-        new THREE.RingGeometry(0.010, 0.016, 24).rotateX(-Math.PI / 2),
+        new THREE.RingGeometry(0.011, 0.017, 24).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide })
       );
+      cursor.renderOrder = 10;
       cursor.visible = false;
       scene.add(cursor);
       handCursors.push(cursor);
     });
 
-    function isHandClosedFist(hand) {
+    function updateHandOccluder(hand) {
+      if (!state.isXR || !hand.userData.occBones) return;
+
+      for (const bone of hand.userData.occBones) {
+        const jA = hand.joints[bone.a];
+        const jB = hand.joints[bone.b];
+        if (jA && jB && jA.visible && jB.visible) {
+          tmpBoneDir.subVectors(jB.position, jA.position);
+          const len = tmpBoneDir.length();
+          if (len > 0.002) {
+            tmpBoneMid.addVectors(jA.position, jB.position).multiplyScalar(0.5);
+            bone.mesh.position.copy(tmpBoneMid);
+            const radius = bone.a.includes('metacarpal') || bone.a === 'wrist' ? 0.012 : 0.009;
+            bone.mesh.scale.set(radius, len + 0.008, radius);
+            bone.mesh.quaternion.setFromUnitVectors(upAxis, tmpBoneDir.normalize());
+            bone.mesh.visible = true;
+          } else {
+            bone.mesh.visible = false;
+          }
+        } else {
+          bone.mesh.visible = false;
+        }
+      }
+
+      const palmPos = getPalmCenterWorld(hand);
+      const palmMesh = hand.userData.occPalm;
+      if (palmPos && hand.joints['wrist'] && hand.joints['wrist'].visible) {
+        palmMesh.position.copy(palmPos);
+        palmMesh.quaternion.copy(hand.joints['wrist'].quaternion);
+        palmMesh.visible = true;
+      } else {
+        palmMesh.visible = false;
+      }
+    }
+
+    function getPalmCenterWorld(hand) {
+      const midMeta = hand.joints['middle-finger-metacarpal'];
+      if (midMeta && midMeta.visible) {
+        return midMeta.position.clone();
+      }
+      const wrist = hand.joints['wrist'];
+      const midProx = hand.joints['middle-finger-phalanx-proximal'];
+      if (wrist && midProx && wrist.visible && midProx.visible) {
+        return new THREE.Vector3().addVectors(wrist.position, midProx.position).multiplyScalar(0.5);
+      }
+      if (wrist && wrist.visible) return wrist.position.clone();
+      return null;
+    }
+
+    function classifyHandPose(hand) {
       const wrist = hand.joints['wrist'];
       const indexTip = hand.joints['index-finger-tip'];
       const middleTip = hand.joints['middle-finger-tip'];
       const ringTip = hand.joints['ring-finger-tip'];
       const pinkyTip = hand.joints['pinky-finger-tip'];
 
-      if (!wrist || !indexTip || !middleTip || !ringTip || !pinkyTip) return false;
-      if (!wrist.visible || !indexTip.visible || !middleTip.visible) return false;
+      if (!wrist || !indexTip || !middleTip || !ringTip || !pinkyTip) return 'NONE';
+      if (!wrist.visible || !indexTip.visible || !middleTip.visible) return 'NONE';
 
       const dIndex = indexTip.position.distanceTo(wrist.position);
       const dMiddle = middleTip.position.distanceTo(wrist.position);
       const dRing = ringTip.position.distanceTo(wrist.position);
       const dPinky = pinkyTip.position.distanceTo(wrist.position);
 
-      return dIndex < 0.095 && dMiddle < 0.092 && dRing < 0.088 && dPinky < 0.085;
+      // Puño cerrado: los 4 dedos flexionados hacia la palma/muñeca
+      if (dIndex < 0.098 && dMiddle < 0.095 && dRing < 0.090 && dPinky < 0.088) {
+        return 'FIST';
+      }
+
+      // 2 dedos (Índice + Corazón extendidos, anular y meñique flexionados) -> Dibujar perímetro
+      const indexExt = dIndex > 0.130;
+      const middleExt = dMiddle > 0.130;
+      const ringCurled = dRing < 0.120;
+      const pinkyCurled = dPinky < 0.112;
+      if (indexExt && middleExt && ringCurled && pinkyCurled) {
+        return 'TWO_FINGERS';
+      }
+
+      // 1 dedo (Solo índice extendido, resto flexionados) -> Waypoint
+      const middleCurled = dMiddle < 0.120;
+      if (indexExt && middleCurled && ringCurled && pinkyCurled) {
+        return 'INDEX_ONLY';
+      }
+
+      // Mano abierta o postura intermedia -> Ignorar para evitar contactos accidentales
+      return 'OPEN_OR_OTHER';
     }
 
     function worldToBoardLocal(worldVec) {
@@ -1129,34 +1330,37 @@
       let activeHandTrackedThisFrame = false;
 
       for (let i = 0; i < hands.length; i++) {
+        const hand = hands[i];
+        updateHandOccluder(hand);
+
         if (state.interaction.type !== 'NONE' && state.interaction.handIndex !== -1 && state.interaction.handIndex !== i) {
           continue;
         }
 
-        const hand = hands[i];
         const cursor = handCursors[i];
-
-        if (hand.userData.jointMeshes) {
-          for (const [jName, mesh] of Object.entries(hand.userData.jointMeshes)) {
-            const jObj = hand.joints[jName];
-            if (jObj && jObj.visible) {
-              mesh.visible = true;
-              mesh.position.copy(jObj.position);
-            } else {
-              mesh.visible = false;
-            }
-          }
-        }
-
+        const pose = classifyHandPose(hand);
         const indexTip = hand.joints['index-finger-tip'];
-        const wrist = hand.joints['wrist'];
-        if (!indexTip || !indexTip.visible) {
+        const middleTip = hand.joints['middle-finger-tip'];
+
+        if (pose === 'NONE' || pose === 'OPEN_OR_OTHER') {
           cursor.visible = false;
           continue;
         }
 
-        const isFist = isHandClosedFist(hand);
-        const refWorldPos = (isFist && wrist && wrist.visible) ? wrist.position : indexTip.position;
+        let refWorldPos = null;
+        if (pose === 'FIST') {
+          refWorldPos = getPalmCenterWorld(hand);
+        } else if (pose === 'TWO_FINGERS' && indexTip && middleTip) {
+          refWorldPos = new THREE.Vector3().addVectors(indexTip.position, middleTip.position).multiplyScalar(0.5);
+        } else if (indexTip) {
+          refWorldPos = indexTip.position.clone();
+        }
+
+        if (!refWorldPos) {
+          cursor.visible = false;
+          continue;
+        }
+
         const { local, inside } = worldToBoardLocal(refWorldPos);
         const terrainY = inside ? getTerrainHeight(local.x, local.z) : 0;
         const heightAboveMap = local.y - terrainY;
@@ -1165,12 +1369,15 @@
           cursor.visible = true;
           const projectedWorld = tacticalRoot.localToWorld(new THREE.Vector3(local.x, terrainY + 0.008, local.z));
           cursor.position.copy(projectedWorld);
-          cursor.material.color.setHex(isFist ? 0xf59e0b : 0x22d3ee);
+          if (pose === 'FIST') cursor.material.color.setHex(0xf59e0b);
+          else if (pose === 'TWO_FINGERS') cursor.material.color.setHex(0x22d3ee);
+          else cursor.material.color.setHex(0xef4444);
         } else {
           cursor.visible = false;
         }
 
-        if (state.interaction.type !== 'DRAWING_CIRCLE' && inside && isFist && heightAboveMap > -0.05 && heightAboveMap < 0.25) {
+        // 1. PUÑO CERRADO (Ataque 3.0s) centrado en la palma
+        if (state.interaction.type !== 'DRAWING_CIRCLE' && pose === 'FIST' && inside && heightAboveMap > -0.05 && heightAboveMap < 0.25) {
           activeHandTrackedThisFrame = true;
           state.interaction.graceTimer = 0;
           const targetPt = new THREE.Vector3(local.x, terrainY, local.z);
@@ -1183,7 +1390,7 @@
             drawLineMesh.visible = false;
             snapAnchorGroup.visible = false;
           } else {
-            state.interaction.startPos.lerp(targetPt, 0.15);
+            state.interaction.startPos.lerp(targetPt, 0.18);
             state.interaction.holdTimer += dt;
             const prog = state.interaction.holdTimer / CONFIG.ATTACK_HOLD_TIME;
             updateProgressRing(prog, state.interaction.startPos, true);
@@ -1196,15 +1403,15 @@
           break;
         }
 
+        // 2. DOS DEDOS (Índice + Corazón) -> Dibujar círculo de vigilancia
         const isAlreadyDrawing = (state.interaction.type === 'DRAWING_CIRCLE' && state.interaction.handIndex === i);
-        const activeVerticalLimit = isAlreadyDrawing ? CONFIG.EXIT_HEIGHT_M : CONFIG.ENTER_HEIGHT_M;
-        const isWithinSurfaceBand = inside && !isFist && Math.abs(heightAboveMap) <= activeVerticalLimit;
+        const drawVerticalLimit = isAlreadyDrawing ? CONFIG.EXIT_HEIGHT_M : CONFIG.ENTER_HEIGHT_M;
 
-        if (isWithinSurfaceBand) {
+        if (pose === 'TWO_FINGERS' && inside && Math.abs(heightAboveMap) <= drawVerticalLimit) {
           activeHandTrackedThisFrame = true;
           state.interaction.graceTimer = 0;
 
-          if (!state.interaction.hasFilteredPos || state.interaction.type === 'NONE') {
+          if (!state.interaction.hasFilteredPos || state.interaction.type !== 'DRAWING_CIRCLE') {
             state.interaction.filteredPos.set(local.x, terrainY, local.z);
             state.interaction.hasFilteredPos = true;
           } else {
@@ -1215,43 +1422,22 @@
 
           const smoothPt = state.interaction.filteredPos.clone();
 
-          if (state.interaction.type === 'NONE' || state.interaction.handIndex !== i) {
-            state.interaction.type = 'TOUCH_HOLD';
+          if (!isAlreadyDrawing) {
+            state.interaction.type = 'DRAWING_CIRCLE';
             state.interaction.handIndex = i;
             state.interaction.startPos.copy(smoothPt);
-            state.interaction.currentPos.copy(smoothPt);
             state.interaction.holdTimer = 0;
             state.interaction.drawPoints = [smoothPt.clone()];
             state.interaction.lastDrawPoint.copy(smoothPt);
-          } else if (state.interaction.type === 'TOUCH_HOLD') {
-            const distMoved = Math.hypot(
-              smoothPt.x - state.interaction.startPos.x,
-              smoothPt.z - state.interaction.startPos.z
-            );
+            progressRingGroup.visible = false;
+            drawLineMat.color.setHex(0x22d3ee);
 
-            if (distMoved > CONFIG.TOUCH_TOLERANCE_M) {
-              state.interaction.type = 'DRAWING_CIRCLE';
-              state.interaction.holdTimer = 0;
-              progressRingGroup.visible = false;
-
-              state.interaction.drawPoints.push(smoothPt.clone());
-              state.interaction.lastDrawPoint.copy(smoothPt);
-              updateLiveDrawLine();
-
-              snapAnchorGroup.visible = true;
-              snapAnchorGroup.position.copy(state.interaction.startPos);
-              snapAnchorGroup.position.y += 0.008;
-            } else {
-              state.interaction.holdTimer += dt;
-              const prog = state.interaction.holdTimer / CONFIG.WAYPOINT_HOLD_TIME;
-              updateProgressRing(prog, state.interaction.startPos, false);
-
-              if (state.interaction.holdTimer >= CONFIG.WAYPOINT_HOLD_TIME) {
-                commandWaypoint(state.interaction.startPos);
-                clearInteractionState();
-              }
-            }
-          } else if (state.interaction.type === 'DRAWING_CIRCLE') {
+            snapAnchorGroup.visible = true;
+            snapAnchorGroup.position.copy(smoothPt);
+            snapAnchorGroup.position.y += 0.008;
+            snapAnchorRing.material.color.setHex(0x22d3ee);
+            snapAnchorRing.scale.setScalar(1.0);
+          } else {
             const stepDist = Math.hypot(
               smoothPt.x - state.interaction.lastDrawPoint.x,
               smoothPt.z - state.interaction.lastDrawPoint.z
@@ -1268,11 +1454,12 @@
               );
 
               if (state.interaction.drawPoints.length >= CONFIG.AUTO_SNAP_MIN_POINTS) {
+                const previewCheck = evaluateCircleGeometry(state.interaction.drawPoints);
                 const nearOrigin = distToOrigin <= CONFIG.AUTO_SNAP_DIST_M * 1.45;
-                snapAnchorRing.material.color.setHex(nearOrigin ? 0x10b981 : 0x22d3ee);
-                snapAnchorRing.scale.setScalar(nearOrigin ? 1.35 : 1.0);
+                snapAnchorRing.material.color.setHex((previewCheck.valid && nearOrigin) ? 0x10b981 : 0x22d3ee);
+                snapAnchorRing.scale.setScalar((previewCheck.valid && nearOrigin) ? 1.35 : 1.0);
 
-                if (distToOrigin <= CONFIG.AUTO_SNAP_DIST_M) {
+                if (previewCheck.valid && distToOrigin <= CONFIG.AUTO_SNAP_DIST_M) {
                   state.interaction.drawPoints.push(state.interaction.startPos.clone());
                   commandSurveillance(state.interaction.drawPoints);
                   clearInteractionState();
@@ -1282,8 +1469,42 @@
           }
           break;
         }
+
+        // 3. SOLO ÍNDICE -> Waypoint sostenido 2.0s
+        if (state.interaction.type !== 'DRAWING_CIRCLE' && pose === 'INDEX_ONLY' && inside && Math.abs(heightAboveMap) <= CONFIG.ENTER_HEIGHT_M) {
+          activeHandTrackedThisFrame = true;
+          state.interaction.graceTimer = 0;
+
+          const pt = new THREE.Vector3(local.x, terrainY, local.z);
+
+          if (state.interaction.type !== 'TOUCH_HOLD' || state.interaction.handIndex !== i) {
+            state.interaction.type = 'TOUCH_HOLD';
+            state.interaction.handIndex = i;
+            state.interaction.startPos.copy(pt);
+            state.interaction.holdTimer = 0;
+          } else {
+            const distMoved = Math.hypot(pt.x - state.interaction.startPos.x, pt.z - state.interaction.startPos.z);
+            if (distMoved > CONFIG.TOUCH_TOLERANCE_M) {
+              // Si mueve el dedo índice, reiniciar el punto sin pintar líneas
+              state.interaction.startPos.copy(pt);
+              state.interaction.holdTimer = 0;
+              progressRingGroup.visible = false;
+            } else {
+              state.interaction.holdTimer += dt;
+              const prog = state.interaction.holdTimer / CONFIG.WAYPOINT_HOLD_TIME;
+              updateProgressRing(prog, state.interaction.startPos, false);
+
+              if (state.interaction.holdTimer >= CONFIG.WAYPOINT_HOLD_TIME) {
+                commandWaypoint(state.interaction.startPos);
+                clearInteractionState();
+              }
+            }
+          }
+          break;
+        }
       }
 
+      // Gestión de pérdida temporal de tracking con Grace Period (320 ms)
       if (!activeHandTrackedThisFrame && state.interaction.type !== 'NONE') {
         state.interaction.graceTimer += dt;
 
@@ -1292,13 +1513,19 @@
         }
 
         if (state.interaction.type === 'DRAWING_CIRCLE') {
-          commandSurveillance(state.interaction.drawPoints);
+          const ok = commandSurveillance(state.interaction.drawPoints);
+          if (ok) {
+            clearInteractionState();
+          } else {
+            clearInteractionState(true);
+          }
+        } else {
+          clearInteractionState();
         }
-        clearInteractionState();
       }
     }
 
-    function clearInteractionState() {
+    function clearInteractionState(keepFlashLine = false) {
       state.interaction.type = 'NONE';
       state.interaction.handIndex = -1;
       state.interaction.holdTimer = 0;
@@ -1306,7 +1533,10 @@
       state.interaction.hasFilteredPos = false;
       state.interaction.drawPoints = [];
       progressRingGroup.visible = false;
-      drawLineMesh.visible = false;
+      if (!keepFlashLine) {
+        drawLineMesh.visible = false;
+        drawLineMat.color.setHex(0x22d3ee);
+      }
       snapAnchorGroup.visible = false;
       document.getElementById('desktop-progress-pill').classList.add('hidden');
     }
@@ -1319,6 +1549,9 @@
       }
     }
 
+    // =========================================================================
+    // SIMULADOR DE ESCRITORIO (RATÓN Y TECLADO)
+    // =========================================================================
     const raycaster = new THREE.Raycaster();
     const pointerNDC = new THREE.Vector2();
     let desktopPointerDown = false;
@@ -1355,6 +1588,7 @@
       state.interaction.holdTimer = 0;
       state.interaction.drawPoints = [hit.clone()];
       state.interaction.lastDrawPoint.copy(hit);
+      drawLineMat.color.setHex(0x22d3ee);
     });
 
     renderer.domElement.addEventListener('pointermove', e => {
@@ -1407,11 +1641,12 @@
             smoothHit.z - state.interaction.startPos.z
           );
           if (state.interaction.drawPoints.length >= CONFIG.AUTO_SNAP_MIN_POINTS) {
+            const previewCheck = evaluateCircleGeometry(state.interaction.drawPoints);
             const nearOrigin = distToOrigin <= CONFIG.AUTO_SNAP_DIST_M * 1.45;
-            snapAnchorRing.material.color.setHex(nearOrigin ? 0x10b981 : 0x22d3ee);
-            snapAnchorRing.scale.setScalar(nearOrigin ? 1.35 : 1.0);
+            snapAnchorRing.material.color.setHex((previewCheck.valid && nearOrigin) ? 0x10b981 : 0x22d3ee);
+            snapAnchorRing.scale.setScalar((previewCheck.valid && nearOrigin) ? 1.35 : 1.0);
 
-            if (distToOrigin <= CONFIG.AUTO_SNAP_DIST_M) {
+            if (previewCheck.valid && distToOrigin <= CONFIG.AUTO_SNAP_DIST_M) {
               state.interaction.drawPoints.push(state.interaction.startPos.clone());
               commandSurveillance(state.interaction.drawPoints);
               desktopPointerDown = false;
@@ -1432,9 +1667,11 @@
       desktopPointerDown = false;
 
       if (state.interaction.type === 'DRAWING_CIRCLE') {
-        commandSurveillance(state.interaction.drawPoints);
+        const ok = commandSurveillance(state.interaction.drawPoints);
+        clearInteractionState(!ok);
+      } else {
+        clearInteractionState();
       }
-      clearInteractionState();
     });
 
     window.addEventListener('keydown', e => {
@@ -1480,8 +1717,16 @@
     }
 
     function updateSwarmPhysics(dt, elapsedTime) {
+      if (state.invalidDrawFlashTimer > 0) {
+        state.invalidDrawFlashTimer -= dt;
+        if (state.invalidDrawFlashTimer <= 0 && state.interaction.type !== 'DRAWING_CIRCLE') {
+          drawLineMesh.visible = false;
+          drawLineMat.color.setHex(0x22d3ee);
+        }
+      }
+
       if (state.surveillance.active) {
-        state.surveillance.orbitAngle += dt * 0.42;
+        state.surveillance.orbitAngle += dt * 0.36;
         const count = state.surveillance.assignedCount;
         const r = state.surveillance.radiusMap;
         const c = state.surveillance.center;
@@ -1491,7 +1736,7 @@
           const slotAngle = state.surveillance.orbitAngle + (i / count) * Math.PI * 2;
           const tx = c.x + Math.cos(slotAngle) * r;
           const tz = c.z + Math.sin(slotAngle) * r;
-          const ty = getTerrainHeight(tx, tz) + CONFIG.DRONE_CRUISE_ALTITUDE;
+          const ty = getTerrainHeight(tx, tz) + CONFIG.DRONE_SURVEILLANCE_ALTITUDE;
           d.targetPos.set(tx, ty, tz);
         }
       }
@@ -1619,9 +1864,10 @@
 
     renderer.xr.addEventListener('sessionstart', () => {
       state.isXR = true;
-      renderer.setClearAlpha(0);
+      renderer.setClearColor(0x000000, 0);
       controls.enabled = false;
       tacticalRoot.position.set(0, CONFIG.TABLE_HEIGHT_XR, CONFIG.TABLE_DISTANCE_XR);
+      handOccluderGroups.forEach(g => { g.visible = true; });
       xrBadge.textContent = 'Sesión MR Activa (Passthrough)';
       xrBadge.className = 'text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-emerald-900/80 text-emerald-300';
       document.getElementById('hud-overlay').classList.add('hidden');
@@ -1632,6 +1878,8 @@
       renderer.setClearColor(0x060b12, 1);
       controls.enabled = true;
       tacticalRoot.position.set(0, 0, 0);
+      handOccluderGroups.forEach(g => { g.visible = false; });
+      handCursors.forEach(c => { c.visible = false; });
       xrBadge.textContent = 'Modo Escritorio 3D';
       xrBadge.className = 'text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300';
       document.getElementById('hud-overlay').classList.remove('hidden');
@@ -1664,7 +1912,7 @@
       }
 
       updateSwarmPhysics(dt, elapsedTime);
-      renderDroneCameraFeeds(elapsedTime);
+      renderDroneCameraFeeds();
       renderer.render(scene, camera);
     });
   </script>
