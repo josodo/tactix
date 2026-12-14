@@ -29,7 +29,6 @@
       height: 100vh;
     }
 
-    /* Estilo sutil de panel táctico translúcido */
     .tactical-panel {
       background: rgba(9, 16, 28, 0.82);
       backdrop-filter: blur(12px);
@@ -57,7 +56,6 @@
     }
   </style>
 
-  <!-- Import Map para Three.js r165 y sus complementos oficiales -->
   <script type="importmap">
     {
       "imports": {
@@ -68,13 +66,9 @@
   </script>
 </head>
 <body>
-  <!-- Contenedor principal del lienzo WebGL / WebXR -->
   <div id="canvas-container" class="fixed inset-0 z-0"></div>
 
-  <!-- HUD Superpuesto para escritorio y lanzamiento de sesión XR -->
   <div id="hud-overlay" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-6">
-    
-    <!-- Cabecera superior: Estado del sistema y botón XR -->
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="tactical-panel rounded-2xl p-4 max-w-md pointer-events-auto">
         <div class="flex items-center gap-2.5 mb-1">
@@ -87,7 +81,6 @@
           Consola táctica de defensa en Realidad Mixta. Escala del tablero: <span class="text-sky-300 font-mono-tech">1.20m = 60m × 60m</span> (1m táctico = 2cm).
         </p>
 
-        <!-- Telemetría rápida del enjambre -->
         <div class="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-700/60 text-center font-mono-tech">
           <div class="bg-slate-900/70 rounded-xl p-2">
             <div class="text-[10px] text-slate-400">ESTADO</div>
@@ -104,7 +97,6 @@
         </div>
       </div>
 
-      <!-- Controles de sesión WebXR y herramientas -->
       <div class="flex flex-col items-end gap-2.5 pointer-events-auto">
         <button id="btn-enter-xr" class="btn-xr-glow text-slate-950 font-bold text-xs sm:text-sm px-5 py-3.5 rounded-2xl tracking-wide uppercase flex items-center gap-2">
           <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -125,13 +117,11 @@
       </div>
     </div>
 
-    <!-- Barra de progreso flotante para modo escritorio -->
     <div id="desktop-progress-pill" class="hidden self-center tactical-panel rounded-full px-5 py-2.5 flex items-center gap-3">
       <div id="desktop-progress-dot" class="w-3 h-3 rounded-full bg-red-500 animate-ping"></div>
       <span id="desktop-progress-text" class="text-xs font-mono-tech font-semibold text-white">FIJANDO PUNTO... 0%</span>
     </div>
 
-    <!-- Panel inferior colapsable con instrucciones detalladas -->
     <div id="help-panel" class="tactical-panel rounded-2xl p-4 max-w-3xl self-center w-full pointer-events-auto transition-all">
       <div class="flex items-center justify-between mb-2.5">
         <span class="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono-tech">
@@ -177,38 +167,31 @@
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-    /**
-     * ============================================================================
-     * CONFIGURACIÓN TÁCTICA Y CONSTANTES DE ESCALA
-     * ============================================================================
-     * El minimapa mide 1.20m x 1.20m en el espacio real de WebXR (1 unidad = 1m).
-     * Representa un sector táctico real de 60m x 60m.
-     * Por tanto: 1 metro real en el tablero = 50 metros tácticos.
-     * 5 metros tácticos de separación máxima = 0.10 metros (10 cm) en el minimapa.
-     */
     const CONFIG = {
-      BOARD_SIZE_M: 1.20,          // 1.20m x 1.20m en espacio físico XR
-      TACTICAL_AREA_M: 60.0,       // 60m x 60m en el teatro de operaciones
-      MAX_DRONE_SPACING_TACTICAL: 5.0, // Máximo 5 metros tácticos entre drones vigilando
-      DRONE_COUNT: 8,              // 8 drones en el enjambre
-      WAYPOINT_HOLD_TIME: 2.0,     // 2.0 segundos toque sostenido para waypoint
-      ATTACK_HOLD_TIME: 3.0,       // 3.0 segundos puño cerrado para ataque
-      TOUCH_TOLERANCE_M: 0.030,    // 3.0 cm de desplazamiento para pasar de toque fijo a dibujo de círculo
-      DRAW_MIN_RADIUS_M: 0.055,    // Radio mínimo (5.5 cm = 2.75m tácticos) para validar círculo
-      ENTER_HEIGHT_M: 0.060,       // ±6.0 cm de altura respecto al terreno para iniciar toque/dibujo
-      EXIT_HEIGHT_M: 0.160,        // ±16.0 cm de histéresis vertical una vez iniciado el trazo
-      DRAW_GRACE_PERIOD_S: 0.320,  // 320 ms de margen ante micro-oclusiones o subidas breves del dedo
-      EMA_ALPHA: 0.35,             // Factor de suavizado exponencial para filtrar jitter del tracking
-      MIN_VERTEX_DIST_M: 0.015,    // 1.5 cm de distancia mínima entre vértices del trazo
-      AUTO_SNAP_DIST_M: 0.065,     // 6.5 cm de radio magnético para auto-cerrar el círculo
-      AUTO_SNAP_MIN_POINTS: 12,    // Mínimo de puntos antes de habilitar el auto-cierre
-      DRONE_CRUISE_ALTITUDE: 0.14, // Altura de vuelo base sobre el terreno (14 cm)
-      TABLE_HEIGHT_XR: 0.88,       // Altura cómoda frente al usuario en XR (88 cm)
-      TABLE_DISTANCE_XR: -0.68     // Distancia frente al usuario en XR (68 cm)
+      BOARD_SIZE_M: 1.20,
+      TACTICAL_AREA_M: 60.0,
+      MAX_DRONE_SPACING_TACTICAL: 5.0,
+      DRONE_COUNT: 8,
+      WAYPOINT_HOLD_TIME: 2.0,
+      ATTACK_HOLD_TIME: 3.0,
+      TOUCH_TOLERANCE_M: 0.030,
+      DRAW_MIN_RADIUS_M: 0.055,
+      ENTER_HEIGHT_M: 0.060,
+      EXIT_HEIGHT_M: 0.160,
+      DRAW_GRACE_PERIOD_S: 0.320,
+      EMA_ALPHA: 0.35,
+      MIN_VERTEX_DIST_M: 0.015,
+      AUTO_SNAP_DIST_M: 0.065,
+      AUTO_SNAP_MIN_POINTS: 12,
+      DRONE_CRUISE_ALTITUDE: 0.14,
+      TABLE_HEIGHT_XR: 0.88,
+      TABLE_DISTANCE_XR: -0.68
     };
-// ... existing code ... -->
+
+    const MAP_TO_TACTICAL = CONFIG.TACTICAL_AREA_M / CONFIG.BOARD_SIZE_M;
+
     const state = {
-      mode: 'IDLE', // 'IDLE' | 'WAYPOINT' | 'SURVEILLANCE' | 'ATTACK'
+      mode: 'IDLE',
       isXR: false,
       waypointPos: new THREE.Vector3(0, 0, 0),
       surveillance: {
@@ -224,11 +207,10 @@
         active: false,
         target: new THREE.Vector3(),
         timer: 0,
-        duration: 5.5 // Duración de la descarga energética tras fijar el blanco
+        duration: 5.5
       },
-      // Estado de interacción táctil / gestual con histéresis, EMA y grace period
       interaction: {
-        type: 'NONE', // 'NONE' | 'TOUCH_HOLD' | 'DRAWING_CIRCLE' | 'FIST_HOLD'
+        type: 'NONE',
         handIndex: -1,
         startPos: new THREE.Vector3(),
         currentPos: new THREE.Vector3(),
@@ -240,15 +222,444 @@
         lastDrawPoint: new THREE.Vector3()
       }
     };
-// ... existing code ... -->
-    // 3. Trazo en vivo al dibujar círculo + Ancla visual de auto-cierre + Círculo táctico
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.02, 40);
+    camera.position.set(0, 1.05, 1.35);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+    renderer.setClearColor(0x060b12, 1);
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.06, 0);
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minDistance = 0.45;
+    controls.maxDistance = 3.2;
+
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.35);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
+    dirLight.position.set(1.2, 2.4, 1.4);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(1024, 1024);
+    dirLight.shadow.camera.near = 0.2;
+    dirLight.shadow.camera.far = 6;
+    const dShadow = 0.85;
+    dirLight.shadow.camera.left = -dShadow;
+    dirLight.shadow.camera.right = dShadow;
+    dirLight.shadow.camera.top = dShadow;
+    dirLight.shadow.camera.bottom = -dShadow;
+    scene.add(dirLight);
+
+    const tacticalRoot = new THREE.Group();
+    scene.add(tacticalRoot);
+
+    function getRiverCenterX(z) {
+      return Math.sin(z * 4.2) * 0.14 + 0.05;
+    }
+
+    function getTerrainHeight(x, z) {
+      const hill1 = 0.095 * Math.exp(-((x + 0.34) ** 2 + (z + 0.28) ** 2) / 0.045);
+      const hill2 = 0.080 * Math.exp(-((x - 0.36) ** 2 + (z - 0.30) ** 2) / 0.050);
+      const hill3 = 0.055 * Math.exp(-((x + 0.28) ** 2 + (z - 0.34) ** 2) / 0.035);
+      const hill4 = 0.048 * Math.exp(-((x - 0.32) ** 2 + (z + 0.34) ** 2) / 0.040);
+      const undulation = 0.008 * Math.sin(x * 11) * Math.cos(z * 11);
+
+      const riverX = getRiverCenterX(z);
+      const distRiver = Math.abs(x - riverX);
+      const riverCut = -0.028 * Math.exp(-(distRiver ** 2) / 0.0045);
+
+      return Math.max(-0.022, hill1 + hill2 + hill3 + hill4 + undulation + riverCut);
+    }
+
+    function buildStylizedMap() {
+      const half = CONFIG.BOARD_SIZE_M / 2;
+
+      const baseGeo = new THREE.BoxGeometry(CONFIG.BOARD_SIZE_M + 0.05, 0.035, CONFIG.BOARD_SIZE_M + 0.05);
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: 0x0b1322,
+        roughness: 0.4,
+        metalness: 0.75
+      });
+      const baseMesh = new THREE.Mesh(baseGeo, baseMat);
+      baseMesh.position.y = -0.036;
+      baseMesh.receiveShadow = true;
+      tacticalRoot.add(baseMesh);
+
+      const trimGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(CONFIG.BOARD_SIZE_M + 0.052, 0.036, CONFIG.BOARD_SIZE_M + 0.052));
+      const trimMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 });
+      const trimLines = new THREE.LineSegments(trimGeo, trimMat);
+      trimLines.position.y = -0.036;
+      tacticalRoot.add(trimLines);
+
+      const segs = 96;
+      const terrainGeo = new THREE.PlaneGeometry(CONFIG.BOARD_SIZE_M, CONFIG.BOARD_SIZE_M, segs, segs);
+      terrainGeo.rotateX(-Math.PI / 2);
+
+      const posAttr = terrainGeo.attributes.position;
+      const colors = [];
+      const colColor = new THREE.Color();
+
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i);
+        const vz = posAttr.getZ(i);
+        const vy = getTerrainHeight(vx, vz);
+        posAttr.setY(i, vy);
+
+        const riverDist = Math.abs(vx - getRiverCenterX(vz));
+        if (vy < -0.005 || riverDist < 0.048) {
+          colColor.setHex(0x1e3a5f);
+        } else if (vy > 0.055) {
+          colColor.setHex(0x64748b);
+        } else if (vy > 0.025) {
+          colColor.setHex(0x3f6212);
+        } else {
+          colColor.setHex(0x2d5a27);
+        }
+        colColor.offsetHSL(0, 0, (Math.sin(vx * 40) * Math.cos(vz * 40)) * 0.02);
+        colors.push(colColor.r, colColor.g, colColor.b);
+      }
+
+      terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      terrainGeo.computeVertexNormals();
+
+      const terrainMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.85,
+        metalness: 0.05,
+        flatShading: true
+      });
+      const terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+      terrainMesh.receiveShadow = true;
+      terrainMesh.name = 'TacticalTerrain';
+      tacticalRoot.add(terrainMesh);
+
+      const waterGeo = new THREE.PlaneGeometry(CONFIG.BOARD_SIZE_M, CONFIG.BOARD_SIZE_M, 32, 32);
+      waterGeo.rotateX(-Math.PI / 2);
+      const waterMat = new THREE.MeshStandardMaterial({
+        color: 0x0ea5e9,
+        emissive: 0x0369a1,
+        emissiveIntensity: 0.35,
+        roughness: 0.15,
+        metalness: 0.4,
+        transparent: true,
+        opacity: 0.78
+      });
+      const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      waterMesh.position.y = -0.009;
+      tacticalRoot.add(waterMesh);
+
+      const bridgeZ = 0.02;
+      const bridgeX = getRiverCenterX(bridgeZ);
+      const bridgeGroup = new THREE.Group();
+      bridgeGroup.position.set(bridgeX, 0.006, bridgeZ);
+
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.008, 0.046),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.6, metalness: 0.3 })
+      );
+      deck.castShadow = true;
+      deck.receiveShadow = true;
+      bridgeGroup.add(deck);
+
+      const railGeo = new THREE.BoxGeometry(0.14, 0.012, 0.004);
+      const railMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 });
+      const rail1 = new THREE.Mesh(railGeo, railMat);
+      rail1.position.set(0, 0.008, 0.021);
+      const rail2 = rail1.clone();
+      rail2.position.z = -0.021;
+      bridgeGroup.add(rail1, rail2);
+      tacticalRoot.add(bridgeGroup);
+
+      const roadPoints = [
+        new THREE.Vector3(-0.55, 0, -0.05),
+        new THREE.Vector3(-0.22, 0, 0.01),
+        new THREE.Vector3(bridgeX, 0, bridgeZ),
+        new THREE.Vector3(0.28, 0, 0.04),
+        new THREE.Vector3(0.54, 0, -0.12)
+      ];
+      const roadCurve = new THREE.CatmullRomCurve3(roadPoints);
+      const sampledRoad = roadCurve.getPoints(48);
+      sampledRoad.forEach(p => { p.y = Math.max(0.004, getTerrainHeight(p.x, p.z) + 0.002); });
+      const roadGeo = new THREE.BufferGeometry().setFromPoints(sampledRoad);
+      const roadLine = new THREE.Line(roadGeo, new THREE.LineBasicMaterial({ color: 0xd6d3d1 }));
+      tacticalRoot.add(roadLine);
+
+      const houseSpecs = [
+        { x: -0.18, z: -0.08, rot: 0.2, scale: 1.0, roof: 0xb91c1c },
+        { x: -0.24, z: 0.09, rot: -0.35, scale: 0.85, roof: 0xc2410c },
+        { x: -0.11, z: 0.14, rot: 0.5, scale: 0.9, roof: 0x991b1b },
+        { x: 0.25, z: -0.08, rot: 0.15, scale: 1.1, roof: 0x1d4ed8 },
+        { x: 0.33, z: 0.09, rot: -0.2, scale: 0.9, roof: 0xb45309 },
+        { x: -0.42, z: 0.06, rot: 0.8, scale: 0.8, roof: 0xb91c1c }
+      ];
+
+      houseSpecs.forEach(h => {
+        const hg = new THREE.Group();
+        const hy = getTerrainHeight(h.x, h.z);
+        hg.position.set(h.x, hy, h.z);
+        hg.rotation.y = h.rot;
+        hg.scale.setScalar(h.scale);
+
+        const body = new THREE.Mesh(
+          new THREE.BoxGeometry(0.036, 0.024, 0.028),
+          new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 })
+        );
+        body.position.y = 0.012;
+        body.castShadow = true;
+        body.receiveShadow = true;
+
+        const roof = new THREE.Mesh(
+          new THREE.ConeGeometry(0.028, 0.018, 4),
+          new THREE.MeshStandardMaterial({ color: h.roof, roughness: 0.6, flatShading: true })
+        );
+        roof.position.y = 0.033;
+        roof.rotation.y = Math.PI / 4;
+        roof.castShadow = true;
+
+        hg.add(body, roof);
+        tacticalRoot.add(hg);
+      });
+
+      const treeCoords = [
+        [-0.45, -0.38], [-0.40, -0.44], [-0.30, -0.42], [-0.48, -0.22],
+        [-0.22, -0.32], [-0.38, -0.16], [0.22, 0.26], [0.28, 0.38],
+        [0.42, 0.22], [0.46, 0.35], [0.18, 0.36], [0.38, -0.25],
+        [0.44, -0.36], [0.26, -0.40], [-0.34, 0.28], [-0.24, 0.40],
+        [-0.44, 0.36], [-0.16, 0.32], [-0.04, -0.26], [-0.06, 0.28]
+      ];
+
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
+      const leavesMat1 = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8, flatShading: true });
+      const leavesMat2 = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.8, flatShading: true });
+
+      treeCoords.forEach(([tx, tz], idx) => {
+        const ty = getTerrainHeight(tx, tz);
+        if (ty < 0.0) return;
+
+        const tg = new THREE.Group();
+        tg.position.set(tx, ty, tz);
+        const s = 0.85 + (idx % 4) * 0.14;
+        tg.scale.setScalar(s);
+
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.0025, 0.0035, 0.012, 5), trunkMat);
+        trunk.position.y = 0.006;
+
+        const crown1 = new THREE.Mesh(new THREE.ConeGeometry(0.013, 0.024, 6), idx % 2 === 0 ? leavesMat1 : leavesMat2);
+        crown1.position.y = 0.021;
+        crown1.castShadow = true;
+
+        const crown2 = new THREE.Mesh(new THREE.ConeGeometry(0.0095, 0.018, 6), leavesMat1);
+        crown2.position.y = 0.032;
+        crown2.castShadow = true;
+
+        tg.add(trunk, crown1, crown2);
+        tacticalRoot.add(tg);
+      });
+
+      const gridLines = [];
+      const step = CONFIG.BOARD_SIZE_M / 6;
+      for (let i = -3; i <= 3; i++) {
+        const c = i * step;
+        for (let s = 0; s < 32; s++) {
+          const t0 = -half + (s / 32) * CONFIG.BOARD_SIZE_M;
+          const t1 = -half + ((s + 1) / 32) * CONFIG.BOARD_SIZE_M;
+          gridLines.push(c, getTerrainHeight(c, t0) + 0.0015, t0);
+          gridLines.push(c, getTerrainHeight(c, t1) + 0.0015, t1);
+          gridLines.push(t0, getTerrainHeight(t0, c) + 0.0015, c);
+          gridLines.push(t1, getTerrainHeight(t1, c) + 0.0015, c);
+        }
+      }
+      const gridGeo = new THREE.BufferGeometry();
+      gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridLines, 3));
+      const gridOverlay = new THREE.LineSegments(
+        gridGeo,
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.18 })
+      );
+      tacticalRoot.add(gridOverlay);
+
+      return terrainMesh;
+    }
+
+    const terrainMesh = buildStylizedMap();
+
+    const drones = [];
+    const droneGroup = new THREE.Group();
+    tacticalRoot.add(droneGroup);
+
+    function createDroneLabelTexture(index) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 64;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.beginPath();
+      ctx.roundRect(8, 8, 112, 48, 14);
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 28px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`D${index + 1}`, 64, 34);
+      const tex = new THREE.CanvasTexture(c);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function initDrones() {
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.8 });
+      const armMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.7 });
+      const rotorMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
+
+      for (let i = 0; i < CONFIG.DRONE_COUNT; i++) {
+        const root = new THREE.Group();
+
+        const hull = new THREE.Mesh(new THREE.OctahedronGeometry(0.015, 1), hullMat);
+        hull.scale.set(1.2, 0.65, 1.35);
+        hull.castShadow = true;
+        root.add(hull);
+
+        const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+        const led = new THREE.Mesh(new THREE.SphereGeometry(0.0045, 8, 8), ledMat);
+        led.position.set(0, 0.005, 0.015);
+        root.add(led);
+
+        const rotors = [];
+        const armAngles = [Math.PI / 4, (3 * Math.PI) / 4, -(3 * Math.PI) / 4, -Math.PI / 4];
+        armAngles.forEach(ang => {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.0025, 0.003), armMat);
+          arm.position.set(Math.cos(ang) * 0.014, 0.002, Math.sin(ang) * 0.014);
+          arm.rotation.y = -ang;
+          root.add(arm);
+
+          const rotor = new THREE.Mesh(new THREE.CircleGeometry(0.011, 12).rotateX(-Math.PI / 2), rotorMat);
+          rotor.position.set(Math.cos(ang) * 0.024, 0.0045, Math.sin(ang) * 0.024);
+          root.add(rotor);
+          rotors.push(rotor);
+        });
+
+        const coneMat = new THREE.MeshBasicMaterial({
+          color: 0x22d3ee,
+          transparent: true,
+          opacity: 0.14,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const sensorCone = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.11, 16, 1, true), coneMat);
+        sensorCone.position.y = -0.055;
+        sensorCone.visible = false;
+        root.add(sensorCone);
+
+        const spriteMat = new THREE.SpriteMaterial({ map: createDroneLabelTexture(i), transparent: true });
+        const labelSprite = new THREE.Sprite(spriteMat);
+        labelSprite.scale.set(0.052, 0.026, 1);
+        labelSprite.position.set(0, 0.032, 0);
+        root.add(labelSprite);
+
+        const initAngle = (i / CONFIG.DRONE_COUNT) * Math.PI * 2;
+        const initR = 0.22;
+        const ix = Math.cos(initAngle) * initR;
+        const iz = Math.sin(initAngle) * initR;
+        const iy = getTerrainHeight(ix, iz) + CONFIG.DRONE_CRUISE_ALTITUDE;
+        root.position.set(ix, iy, iz);
+
+        droneGroup.add(root);
+        drones.push({
+          id: i,
+          mesh: root,
+          ledMat,
+          rotors,
+          sensorCone,
+          velocity: new THREE.Vector3(),
+          targetPos: new THREE.Vector3(ix, iy, iz),
+          role: 'PATROL',
+          patrolSlot: -1,
+          phaseOffset: i * 0.85
+        });
+      }
+    }
+
+    initDrones();
+
+    const progressRingGroup = new THREE.Group();
+    progressRingGroup.visible = false;
+    tacticalRoot.add(progressRingGroup);
+
+    const ringBg = new THREE.Mesh(
+      new THREE.RingGeometry(0.032, 0.044, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+    );
+    progressRingGroup.add(ringBg);
+
+    let ringFillMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.033, 0.043, 48, 1, 0, 0.01).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide })
+    );
+    progressRingGroup.add(ringFillMesh);
+
+    function updateProgressRing(progress, localPos, isAttack = false) {
+      const clamped = Math.max(0.01, Math.min(1, progress));
+      progressRingGroup.visible = true;
+      progressRingGroup.position.set(localPos.x, getTerrainHeight(localPos.x, localPos.z) + 0.012, localPos.z);
+
+      ringFillMesh.geometry.dispose();
+      ringFillMesh.geometry = new THREE.RingGeometry(0.033, 0.043, 48, 1, Math.PI / 2, clamped * Math.PI * 2).rotateX(-Math.PI / 2);
+      ringFillMesh.material.color.setHex(isAttack ? 0xf59e0b : 0xef4444);
+
+      const pill = document.getElementById('desktop-progress-pill');
+      const pillText = document.getElementById('desktop-progress-text');
+      const pillDot = document.getElementById('desktop-progress-dot');
+      if (!state.isXR) {
+        pill.classList.remove('hidden');
+        pillDot.className = `w-3 h-3 rounded-full animate-ping ${isAttack ? 'bg-amber-400' : 'bg-red-500'}`;
+        pillText.textContent = isAttack
+          ? `FIJANDO BLANCO DE ATAQUE... ${Math.round(clamped * 100)}%`
+          : `FIJANDO PUNTO DE RUTA... ${Math.round(clamped * 100)}%`;
+      }
+    }
+
+    const waypointMarkerGroup = new THREE.Group();
+    waypointMarkerGroup.visible = false;
+    tacticalRoot.add(waypointMarkerGroup);
+
+    const wpCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.014, 16, 16),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.9 })
+    );
+    wpCore.position.y = 0.014;
+    const wpPulseRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.022, 0.030, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    wpPulseRing.position.y = 0.005;
+    const wpBeacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.002, 0.002, 0.16, 8),
+      new THREE.MeshBasicMaterial({ color: 0xf87171, transparent: true, opacity: 0.55 })
+    );
+    wpBeacon.position.y = 0.08;
+    waypointMarkerGroup.add(wpCore, wpPulseRing, wpBeacon);
+
     const drawLineMat = new THREE.LineBasicMaterial({ color: 0x22d3ee, linewidth: 2 });
     const drawLineGeo = new THREE.BufferGeometry();
     const drawLineMesh = new THREE.Line(drawLineGeo, drawLineMat);
     drawLineMesh.visible = false;
     tacticalRoot.add(drawLineMesh);
 
-    // Anillo guía en el punto inicial del círculo para indicar el cierre magnético (Auto-Snap)
     const snapAnchorGroup = new THREE.Group();
     snapAnchorGroup.visible = false;
     tacticalRoot.add(snapAnchorGroup);
@@ -264,7 +675,376 @@
     snapAnchorGroup.add(snapAnchorRing, snapAnchorZone);
 
     const perimeterVisualGroup = new THREE.Group();
-// ... existing code ... -->
+    perimeterVisualGroup.visible = false;
+    tacticalRoot.add(perimeterVisualGroup);
+
+    const attackBeamsGroup = new THREE.Group();
+    attackBeamsGroup.visible = false;
+    tacticalRoot.add(attackBeamsGroup);
+
+    const laserBeams = [];
+    for (let i = 0; i < CONFIG.DRONE_COUNT; i++) {
+      const beamGeo = new THREE.CylinderGeometry(0.0022, 0.004, 1, 8);
+      beamGeo.translate(0, 0.5, 0);
+      beamGeo.rotateX(Math.PI / 2);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.92
+      });
+      const beam = new THREE.Mesh(beamGeo, beamMat);
+      attackBeamsGroup.add(beam);
+      laserBeams.push(beam);
+    }
+
+    const impactGroup = new THREE.Group();
+    impactGroup.visible = false;
+    const impactSphere = new THREE.Mesh(
+      new THREE.SphereGeometry(0.022, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 })
+    );
+    const impactShockwave = new THREE.Mesh(
+      new THREE.RingGeometry(0.02, 0.048, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.8, side: THREE.DoubleSide })
+    );
+    impactGroup.add(impactSphere, impactShockwave);
+    tacticalRoot.add(impactGroup);
+
+    const monitorsGroup = new THREE.Group();
+    tacticalRoot.add(monitorsGroup);
+
+    const droneMonitors = [];
+    const monitorColors = ['#38bdf8', '#22d3ee', '#34d399', '#a78bfa', '#f472b6', '#fbbf24', '#60a5fa', '#2dd4bf'];
+
+    function createDroneMonitor(droneIndex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 176;
+      const ctx = canvas.getContext('2d');
+      const texture = new THREE.CanvasTexture(canvas);
+
+      const panelGroup = new THREE.Group();
+      panelGroup.visible = false;
+
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(0.21, 0.145, 0.006),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3, metalness: 0.8 })
+      );
+      panelGroup.add(frame);
+
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.198, 0.134),
+        new THREE.MeshBasicMaterial({ map: texture })
+      );
+      screen.position.z = 0.0036;
+      panelGroup.add(screen);
+
+      monitorsGroup.add(panelGroup);
+      return {
+        droneIndex,
+        canvas,
+        ctx,
+        texture,
+        group: panelGroup,
+        accent: monitorColors[droneIndex % monitorColors.length]
+      };
+    }
+
+    for (let i = 0; i < CONFIG.DRONE_COUNT; i++) {
+      droneMonitors.push(createDroneMonitor(i));
+    }
+
+    function updateSurveillanceMonitorsLayout(activeCount) {
+      const width = 0.21;
+      const height = 0.145;
+      const gapX = 0.022;
+      const gapY = 0.022;
+      const cols = Math.min(activeCount, 4);
+
+      for (let i = 0; i < CONFIG.DRONE_COUNT; i++) {
+        const mon = droneMonitors[i];
+        if (i >= activeCount) {
+          mon.group.visible = false;
+          continue;
+        }
+        mon.group.visible = true;
+        const row = Math.floor(i / 4);
+        const col = i % 4;
+        const itemsInThisRow = row === 0 ? cols : (activeCount - 4);
+        const totalRowWidth = itemsInThisRow * width + (itemsInThisRow - 1) * gapX;
+
+        const x = -totalRowWidth / 2 + width / 2 + col * (width + gapX);
+        const y = 0.34 + row * (height + gapY);
+        const z = -CONFIG.BOARD_SIZE_M / 2 + 0.04;
+
+        mon.group.position.set(x, y, z);
+        mon.group.rotation.x = 0.16;
+      }
+    }
+
+    function renderDroneCameraFeeds(elapsedTime) {
+      if (!state.surveillance.active) return;
+
+      for (let i = 0; i < state.surveillance.assignedCount; i++) {
+        const mon = droneMonitors[i];
+        const drone = drones[i];
+        const ctx = mon.ctx;
+        const w = mon.canvas.width;
+        const h = mon.canvas.height;
+
+        ctx.fillStyle = '#04121c';
+        ctx.fillRect(0, 0, w, h);
+
+        const dx = drone.mesh.position.x;
+        const dz = drone.mesh.position.z;
+        const distRiver = Math.abs(dx - getRiverCenterX(dz));
+
+        ctx.fillStyle = distRiver < 0.12 ? '#0c4a6e' : '#143326';
+        ctx.fillRect(10, 28, w - 20, h - 48);
+
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.25)';
+        ctx.lineWidth = 1;
+        const scrollY = (elapsedTime * 22 + i * 17) % 24;
+        for (let gy = 28 + scrollY; gy < h - 20; gy += 24) {
+          ctx.beginPath();
+          ctx.moveTo(10, gy);
+          ctx.lineTo(w - 10, gy);
+          ctx.stroke();
+        }
+        for (let gx = 24; gx < w - 10; gx += 32) {
+          ctx.beginPath();
+          ctx.moveTo(gx, 28);
+          ctx.lineTo(gx, h - 20);
+          ctx.stroke();
+        }
+
+        const radarX = w / 2 + Math.sin(elapsedTime * 1.4 + i) * 38;
+        const radarY = h / 2 + 6 + Math.cos(elapsedTime * 1.1 + i) * 18;
+        ctx.strokeStyle = mon.accent;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(radarX - 16, radarY - 12, 32, 24);
+
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
+        ctx.beginPath();
+        ctx.moveTo(w / 2 - 14, h / 2 + 6);
+        ctx.lineTo(w / 2 + 14, h / 2 + 6);
+        ctx.moveTo(w / 2, h / 2 - 8);
+        ctx.lineTo(w / 2, h / 2 + 20);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.fillRect(0, 0, w, 24);
+        ctx.fillStyle = mon.accent;
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`CAM-D${i + 1} [EO/IR]`, 10, 16);
+
+        if (Math.floor(elapsedTime * 2) % 2 === 0) {
+          ctx.fillStyle = '#ef4444';
+          ctx.beginPath();
+          ctx.arc(w - 42, 12, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText('REC', w - 34, 16);
+
+        const tacX = (dx * MAP_TO_TACTICAL).toFixed(1);
+        const tacZ = (dz * MAP_TO_TACTICAL).toFixed(1);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px monospace';
+        ctx.fillText(`POS: ${tacX}m, ${tacZ}m | ALT: 7.0m`, 10, h - 7);
+
+        mon.texture.needsUpdate = true;
+      }
+    }
+
+    function updateHUD() {
+      const modeEl = document.getElementById('hud-mode');
+      const dronesEl = document.getElementById('hud-drones');
+      const perimEl = document.getElementById('hud-perim');
+
+      if (state.mode === 'WAYPOINT') {
+        modeEl.textContent = 'DESPLAZAMIENTO';
+        modeEl.className = 'text-xs font-bold text-red-400 truncate';
+        dronesEl.textContent = '8 / 8 MOV';
+        perimEl.textContent = '-- m';
+      } else if (state.mode === 'SURVEILLANCE') {
+        modeEl.textContent = 'VIGILANCIA';
+        modeEl.className = 'text-xs font-bold text-cyan-400 truncate';
+        dronesEl.textContent = `${state.surveillance.assignedCount} VIG / ${8 - state.surveillance.assignedCount} RES`;
+        perimEl.textContent = `${state.surveillance.perimeterTactical.toFixed(1)} m`;
+      } else if (state.mode === 'ATTACK') {
+        modeEl.textContent = 'ATAQUE ACTIVO';
+        modeEl.className = 'text-xs font-bold text-amber-400 truncate';
+        dronesEl.textContent = '8 / 8 FUEGO';
+        perimEl.textContent = 'BLANCO FIJO';
+      } else {
+        modeEl.textContent = 'PATRULLA';
+        modeEl.className = 'text-xs font-bold text-emerald-400 truncate';
+        dronesEl.textContent = '8 / 8 ACT';
+        perimEl.textContent = '-- m';
+      }
+    }
+
+    function commandWaypoint(localPos) {
+      state.mode = 'WAYPOINT';
+      state.surveillance.active = false;
+      state.attack.active = false;
+      updateSurveillanceMonitorsLayout(0);
+      perimeterVisualGroup.visible = false;
+      attackBeamsGroup.visible = false;
+      impactGroup.visible = false;
+
+      const half = CONFIG.BOARD_SIZE_M / 2 - 0.04;
+      const cx = THREE.MathUtils.clamp(localPos.x, -half, half);
+      const cz = THREE.MathUtils.clamp(localPos.z, -half, half);
+      const cy = getTerrainHeight(cx, cz);
+
+      state.waypointPos.set(cx, cy, cz);
+      waypointMarkerGroup.position.set(cx, cy, cz);
+      waypointMarkerGroup.visible = true;
+
+      drones.forEach((d, idx) => {
+        d.role = 'WAYPOINT';
+        d.sensorCone.visible = false;
+        d.ledMat.color.setHex(0xef4444);
+        const angle = (idx / CONFIG.DRONE_COUNT) * Math.PI * 2;
+        const r = 0.075;
+        const tx = THREE.MathUtils.clamp(cx + Math.cos(angle) * r, -half, half);
+        const tz = THREE.MathUtils.clamp(cz + Math.sin(angle) * r, -half, half);
+        d.targetPos.set(tx, getTerrainHeight(tx, tz) + CONFIG.DRONE_CRUISE_ALTITUDE, tz);
+      });
+
+      updateHUD();
+    }
+
+    function commandSurveillance(points) {
+      if (points.length < 6) return;
+
+      const center = new THREE.Vector3();
+      points.forEach(p => center.add(p));
+      center.divideScalar(points.length);
+
+      let avgRadius = 0;
+      points.forEach(p => {
+        avgRadius += Math.hypot(p.x - center.x, p.z - center.z);
+      });
+      avgRadius /= points.length;
+
+      if (avgRadius < CONFIG.DRAW_MIN_RADIUS_M) return;
+
+      const half = CONFIG.BOARD_SIZE_M / 2 - 0.05;
+      avgRadius = Math.min(avgRadius, 0.45);
+      center.x = THREE.MathUtils.clamp(center.x, -half + avgRadius, half - avgRadius);
+      center.z = THREE.MathUtils.clamp(center.z, -half + avgRadius, half - avgRadius);
+      center.y = getTerrainHeight(center.x, center.z);
+
+      const radiusTactical = avgRadius * MAP_TO_TACTICAL;
+      const perimeterTactical = 2 * Math.PI * radiusTactical;
+      const requiredDrones = Math.min(
+        CONFIG.DRONE_COUNT,
+        Math.max(1, Math.ceil(perimeterTactical / CONFIG.MAX_DRONE_SPACING_TACTICAL))
+      );
+
+      state.mode = 'SURVEILLANCE';
+      state.attack.active = false;
+      waypointMarkerGroup.visible = false;
+      attackBeamsGroup.visible = false;
+      impactGroup.visible = false;
+
+      state.surveillance.active = true;
+      state.surveillance.center.copy(center);
+      state.surveillance.radiusMap = avgRadius;
+      state.surveillance.radiusTactical = radiusTactical;
+      state.surveillance.perimeterTactical = perimeterTactical;
+      state.surveillance.assignedCount = requiredDrones;
+
+      while (perimeterVisualGroup.children.length > 0) {
+        const child = perimeterVisualGroup.children[0];
+        if (child.geometry) child.geometry.dispose();
+        perimeterVisualGroup.remove(child);
+      }
+
+      const circlePts = [];
+      const segments = 64;
+      for (let s = 0; s <= segments; s++) {
+        const a = (s / segments) * Math.PI * 2;
+        const px = center.x + Math.cos(a) * avgRadius;
+        const pz = center.z + Math.sin(a) * avgRadius;
+        const py = getTerrainHeight(px, pz) + 0.006;
+        circlePts.push(new THREE.Vector3(px, py, pz));
+      }
+      const perimGeo = new THREE.BufferGeometry().setFromPoints(circlePts);
+      const perimLine = new THREE.Line(perimGeo, new THREE.LineBasicMaterial({ color: 0x22d3ee }));
+      perimeterVisualGroup.add(perimLine);
+
+      const discGeo = new THREE.CircleGeometry(avgRadius, 48).rotateX(-Math.PI / 2);
+      const discMat = new THREE.MeshBasicMaterial({
+        color: 0x06b6d4,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide
+      });
+      const discMesh = new THREE.Mesh(discGeo, discMat);
+      discMesh.position.set(center.x, center.y + 0.004, center.z);
+      perimeterVisualGroup.add(discMesh);
+      perimeterVisualGroup.visible = true;
+
+      drones.forEach((d, idx) => {
+        if (idx < requiredDrones) {
+          d.role = 'SURVEILLANCE';
+          d.patrolSlot = idx;
+          d.sensorCone.visible = true;
+          d.ledMat.color.setHex(0x22d3ee);
+        } else {
+          d.role = 'RESERVE';
+          d.patrolSlot = -1;
+          d.sensorCone.visible = false;
+          d.ledMat.color.setHex(0x64748b);
+          const rIdx = idx - requiredDrones;
+          const rx = -0.46 + rIdx * 0.11;
+          const rz = 0.48;
+          d.targetPos.set(rx, getTerrainHeight(rx, rz) + CONFIG.DRONE_CRUISE_ALTITUDE + 0.04, rz);
+        }
+      });
+
+      updateSurveillanceMonitorsLayout(requiredDrones);
+      updateHUD();
+    }
+
+    function commandAttack(localPos) {
+      const half = CONFIG.BOARD_SIZE_M / 2 - 0.04;
+      const tx = THREE.MathUtils.clamp(localPos.x, -half, half);
+      const tz = THREE.MathUtils.clamp(localPos.z, -half, half);
+      const ty = getTerrainHeight(tx, tz);
+
+      state.mode = 'ATTACK';
+      state.surveillance.active = false;
+      updateSurveillanceMonitorsLayout(0);
+      perimeterVisualGroup.visible = false;
+      waypointMarkerGroup.visible = false;
+
+      state.attack.active = true;
+      state.attack.target.set(tx, ty, tz);
+      state.attack.timer = state.attack.duration;
+
+      impactGroup.position.set(tx, ty + 0.008, tz);
+      impactGroup.visible = true;
+      attackBeamsGroup.visible = true;
+
+      drones.forEach((d, idx) => {
+        d.role = 'ATTACK';
+        d.sensorCone.visible = false;
+        d.ledMat.color.setHex(0xf97316);
+        const angle = (idx / CONFIG.DRONE_COUNT) * Math.PI * 2;
+        const r = 0.13;
+        const ax = THREE.MathUtils.clamp(tx + Math.cos(angle) * r, -half, half);
+        const az = THREE.MathUtils.clamp(tz + Math.sin(angle) * r, -half, half);
+        d.targetPos.set(ax, getTerrainHeight(ax, az) + CONFIG.DRONE_CRUISE_ALTITUDE + 0.03, az);
+      });
+
+      updateHUD();
+    }
+
     function resetSwarm() {
       state.mode = 'IDLE';
       state.surveillance.active = false;
@@ -277,19 +1057,78 @@
       drawLineMesh.visible = false;
       snapAnchorGroup.visible = false;
       updateSurveillanceMonitorsLayout(0);
-// ... existing code ... -->
-    /**
-     * Procesa los gestos de las manos en cada frame WebXR con:
-     * 1) Histéresis vertical (ENTER_HEIGHT_M vs EXIT_HEIGHT_M)
-     * 2) Grace period de 320ms ante micro-oclusiones
-     * 3) Filtro EMA en coordenadas (x, z)
-     * 4) Desacoplamiento de intención y auto-cierre magnético (Auto-Snap)
-     */
+
+      drones.forEach((d, idx) => {
+        d.role = 'PATROL';
+        d.sensorCone.visible = false;
+        d.ledMat.color.setHex(0x38bdf8);
+        const angle = (idx / CONFIG.DRONE_COUNT) * Math.PI * 2;
+        const r = 0.24;
+        const px = Math.cos(angle) * r;
+        const pz = Math.sin(angle) * r;
+        d.targetPos.set(px, getTerrainHeight(px, pz) + CONFIG.DRONE_CRUISE_ALTITUDE, pz);
+      });
+      updateHUD();
+    }
+
+    const hands = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
+    const handCursors = [];
+
+    hands.forEach((hand) => {
+      scene.add(hand);
+
+      const jointMeshes = {};
+      const jointGeo = new THREE.SphereGeometry(0.0055, 8, 8);
+      const jointMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75 });
+      const trackedJointNames = [
+        'wrist', 'thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip'
+      ];
+      trackedJointNames.forEach(jName => {
+        const jm = new THREE.Mesh(jointGeo, jointMat);
+        jm.visible = false;
+        scene.add(jm);
+        jointMeshes[jName] = jm;
+      });
+      hand.userData.jointMeshes = jointMeshes;
+
+      const cursor = new THREE.Mesh(
+        new THREE.RingGeometry(0.010, 0.016, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide })
+      );
+      cursor.visible = false;
+      scene.add(cursor);
+      handCursors.push(cursor);
+    });
+
+    function isHandClosedFist(hand) {
+      const wrist = hand.joints['wrist'];
+      const indexTip = hand.joints['index-finger-tip'];
+      const middleTip = hand.joints['middle-finger-tip'];
+      const ringTip = hand.joints['ring-finger-tip'];
+      const pinkyTip = hand.joints['pinky-finger-tip'];
+
+      if (!wrist || !indexTip || !middleTip || !ringTip || !pinkyTip) return false;
+      if (!wrist.visible || !indexTip.visible || !middleTip.visible) return false;
+
+      const dIndex = indexTip.position.distanceTo(wrist.position);
+      const dMiddle = middleTip.position.distanceTo(wrist.position);
+      const dRing = ringTip.position.distanceTo(wrist.position);
+      const dPinky = pinkyTip.position.distanceTo(wrist.position);
+
+      return dIndex < 0.095 && dMiddle < 0.092 && dRing < 0.088 && dPinky < 0.085;
+    }
+
+    function worldToBoardLocal(worldVec) {
+      const local = tacticalRoot.worldToLocal(worldVec.clone());
+      const half = CONFIG.BOARD_SIZE_M / 2;
+      const inside = Math.abs(local.x) <= half && Math.abs(local.z) <= half;
+      return { local, inside };
+    }
+
     function processXRHandGestures(dt) {
       let activeHandTrackedThisFrame = false;
 
       for (let i = 0; i < hands.length; i++) {
-        // Si ya tenemos una mano enganchada en un gesto activo, priorizar esa misma mano
         if (state.interaction.type !== 'NONE' && state.interaction.handIndex !== -1 && state.interaction.handIndex !== i) {
           continue;
         }
@@ -297,7 +1136,6 @@
         const hand = hands[i];
         const cursor = handCursors[i];
 
-        // Actualizar visualización de articulaciones
         if (hand.userData.jointMeshes) {
           for (const [jName, mesh] of Object.entries(hand.userData.jointMeshes)) {
             const jObj = hand.joints[jName];
@@ -317,14 +1155,12 @@
           continue;
         }
 
-        // Proyección sobre el minimapa
         const isFist = isHandClosedFist(hand);
         const refWorldPos = (isFist && wrist && wrist.visible) ? wrist.position : indexTip.position;
         const { local, inside } = worldToBoardLocal(refWorldPos);
         const terrainY = inside ? getTerrainHeight(local.x, local.z) : 0;
         const heightAboveMap = local.y - terrainY;
 
-        // Mostrar cursor táctico proyectado sobre el terreno si la mano está sobre el tablero
         if (inside && heightAboveMap > -0.06 && heightAboveMap < 0.35) {
           cursor.visible = true;
           const projectedWorld = tacticalRoot.localToWorld(new THREE.Vector3(local.x, terrainY + 0.008, local.z));
@@ -334,7 +1170,6 @@
           cursor.visible = false;
         }
 
-        // 1. Gesto de PUÑO CERRADO (Ataque 3.0s) - solo si no estamos ya dibujando un círculo
         if (state.interaction.type !== 'DRAWING_CIRCLE' && inside && isFist && heightAboveMap > -0.05 && heightAboveMap < 0.25) {
           activeHandTrackedThisFrame = true;
           state.interaction.graceTimer = 0;
@@ -361,7 +1196,6 @@
           break;
         }
 
-        // 2. Interacción con DEDO ÍNDICE aplicando Histéresis Vertical
         const isAlreadyDrawing = (state.interaction.type === 'DRAWING_CIRCLE' && state.interaction.handIndex === i);
         const activeVerticalLimit = isAlreadyDrawing ? CONFIG.EXIT_HEIGHT_M : CONFIG.ENTER_HEIGHT_M;
         const isWithinSurfaceBand = inside && !isFist && Math.abs(heightAboveMap) <= activeVerticalLimit;
@@ -370,7 +1204,6 @@
           activeHandTrackedThisFrame = true;
           state.interaction.graceTimer = 0;
 
-          // Aplicar suavizado exponencial (EMA) en (x, z) para eliminar vibración óptica
           if (!state.interaction.hasFilteredPos || state.interaction.type === 'NONE') {
             state.interaction.filteredPos.set(local.x, terrainY, local.z);
             state.interaction.hasFilteredPos = true;
@@ -397,7 +1230,6 @@
             );
 
             if (distMoved > CONFIG.TOUCH_TOLERANCE_M) {
-              // Desacoplar intención: cancelar temporizador de waypoint y bloquear modo círculo
               state.interaction.type = 'DRAWING_CIRCLE';
               state.interaction.holdTimer = 0;
               progressRingGroup.visible = false;
@@ -406,12 +1238,10 @@
               state.interaction.lastDrawPoint.copy(smoothPt);
               updateLiveDrawLine();
 
-              // Mostrar anillo guía en el punto inicial para facilitar el cierre
               snapAnchorGroup.visible = true;
               snapAnchorGroup.position.copy(state.interaction.startPos);
               snapAnchorGroup.position.y += 0.008;
             } else {
-              // Dedo quieto -> cargar barra de 2 segundos para Waypoint
               state.interaction.holdTimer += dt;
               const prog = state.interaction.holdTimer / CONFIG.WAYPOINT_HOLD_TIME;
               updateProgressRing(prog, state.interaction.startPos, false);
@@ -432,20 +1262,17 @@
               state.interaction.lastDrawPoint.copy(smoothPt);
               updateLiveDrawLine();
 
-              // Comprobar Auto-Snap Closure (cierre automático magnético al volver cerca del origen)
               const distToOrigin = Math.hypot(
                 smoothPt.x - state.interaction.startPos.x,
                 smoothPt.z - state.interaction.startPos.z
               );
 
               if (state.interaction.drawPoints.length >= CONFIG.AUTO_SNAP_MIN_POINTS) {
-                // Iluminar anillo de cierre cuando el dedo se acerca al punto inicial
                 const nearOrigin = distToOrigin <= CONFIG.AUTO_SNAP_DIST_M * 1.45;
                 snapAnchorRing.material.color.setHex(nearOrigin ? 0x10b981 : 0x22d3ee);
                 snapAnchorRing.scale.setScalar(nearOrigin ? 1.35 : 1.0);
 
                 if (distToOrigin <= CONFIG.AUTO_SNAP_DIST_M) {
-                  // Cerrar anillo conectando con el punto inicial y desplegar vigilancia
                   state.interaction.drawPoints.push(state.interaction.startPos.clone());
                   commandSurveillance(state.interaction.drawPoints);
                   clearInteractionState();
@@ -457,16 +1284,13 @@
         }
       }
 
-      // 3. Gestión de pérdida de tracking o levantamiento de mano con Grace Period (320 ms)
       if (!activeHandTrackedThisFrame && state.interaction.type !== 'NONE') {
         state.interaction.graceTimer += dt;
 
-        // Si estamos dibujando un círculo, tolerar micro-cortes hasta DRAW_GRACE_PERIOD_S
         if (state.interaction.type === 'DRAWING_CIRCLE' && state.interaction.graceTimer < CONFIG.DRAW_GRACE_PERIOD_S) {
           return;
         }
 
-        // Una vez expirado el margen de gracia, finalizar o cancelar según corresponda
         if (state.interaction.type === 'DRAWING_CIRCLE') {
           commandSurveillance(state.interaction.drawPoints);
         }
@@ -484,6 +1308,7 @@
       progressRingGroup.visible = false;
       drawLineMesh.visible = false;
       snapAnchorGroup.visible = false;
+      document.getElementById('desktop-progress-pill').classList.add('hidden');
     }
 
     function updateLiveDrawLine() {
@@ -493,7 +1318,45 @@
         drawLineMesh.visible = true;
       }
     }
-// ... existing code ... -->
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    let desktopPointerDown = false;
+    let desktopRightHold = false;
+    let lastMouseClient = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+
+    function getMapHitFromEvent(clientX, clientY) {
+      pointerNDC.x = (clientX / window.innerWidth) * 2 - 1;
+      pointerNDC.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointerNDC, camera);
+      const hits = raycaster.intersectObject(terrainMesh, false);
+      if (hits.length > 0) {
+        return tacticalRoot.worldToLocal(hits[0].point.clone());
+      }
+      return null;
+    }
+
+    renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+
+    renderer.domElement.addEventListener('pointerdown', e => {
+      if (state.isXR) return;
+      lastMouseClient = { x: e.clientX, y: e.clientY };
+      const hit = getMapHitFromEvent(e.clientX, e.clientY);
+      if (!hit) return;
+
+      controls.enabled = false;
+      desktopPointerDown = true;
+      desktopRightHold = (e.button === 2);
+
+      state.interaction.type = desktopRightHold ? 'FIST_HOLD' : 'TOUCH_HOLD';
+      state.interaction.startPos.copy(hit);
+      state.interaction.filteredPos.copy(hit);
+      state.interaction.hasFilteredPos = true;
+      state.interaction.holdTimer = 0;
+      state.interaction.drawPoints = [hit.clone()];
+      state.interaction.lastDrawPoint.copy(hit);
+    });
+
     renderer.domElement.addEventListener('pointermove', e => {
       lastMouseClient = { x: e.clientX, y: e.clientY };
       if (state.isXR || !desktopPointerDown) return;
@@ -501,7 +1364,6 @@
       const hit = getMapHitFromEvent(e.clientX, e.clientY);
       if (!hit) return;
 
-      // Suavizado EMA también en simulador de escritorio para consistencia
       if (!state.interaction.hasFilteredPos) {
         state.interaction.filteredPos.copy(hit);
         state.interaction.hasFilteredPos = true;
@@ -521,7 +1383,7 @@
           state.interaction.type = 'DRAWING_CIRCLE';
           state.interaction.holdTimer = 0;
           progressRingGroup.visible = false;
-          desktopPill.classList.add('hidden');
+          document.getElementById('desktop-progress-pill').classList.add('hidden');
           state.interaction.drawPoints.push(smoothHit.clone());
           state.interaction.lastDrawPoint.copy(smoothHit);
           updateLiveDrawLine();
@@ -573,6 +1435,238 @@
         commandSurveillance(state.interaction.drawPoints);
       }
       clearInteractionState();
-      desktopPill.classList.add('hidden');
     });
-// ... existing code ... -->
+
+    window.addEventListener('keydown', e => {
+      if (e.key.toLowerCase() === 'f' && !state.isXR && state.interaction.type === 'NONE') {
+        const hit = getMapHitFromEvent(lastMouseClient.x, lastMouseClient.y);
+        if (hit) {
+          state.interaction.type = 'FIST_HOLD';
+          state.interaction.startPos.copy(hit);
+          state.interaction.holdTimer = 0;
+        }
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      if (e.key.toLowerCase() === 'f' && state.interaction.type === 'FIST_HOLD') {
+        clearInteractionState();
+      }
+    });
+
+    function processDesktopHold(dt) {
+      if (state.isXR) return;
+      if (state.interaction.type === 'TOUCH_HOLD') {
+        state.interaction.holdTimer += dt;
+        const prog = state.interaction.holdTimer / CONFIG.WAYPOINT_HOLD_TIME;
+        updateProgressRing(prog, state.interaction.startPos, false);
+        if (state.interaction.holdTimer >= CONFIG.WAYPOINT_HOLD_TIME) {
+          commandWaypoint(state.interaction.startPos);
+          desktopPointerDown = false;
+          controls.enabled = true;
+          clearInteractionState();
+        }
+      } else if (state.interaction.type === 'FIST_HOLD') {
+        state.interaction.holdTimer += dt;
+        const prog = state.interaction.holdTimer / CONFIG.ATTACK_HOLD_TIME;
+        updateProgressRing(prog, state.interaction.startPos, true);
+        if (state.interaction.holdTimer >= CONFIG.ATTACK_HOLD_TIME) {
+          commandAttack(state.interaction.startPos);
+          desktopPointerDown = false;
+          controls.enabled = true;
+          clearInteractionState();
+        }
+      }
+    }
+
+    function updateSwarmPhysics(dt, elapsedTime) {
+      if (state.surveillance.active) {
+        state.surveillance.orbitAngle += dt * 0.42;
+        const count = state.surveillance.assignedCount;
+        const r = state.surveillance.radiusMap;
+        const c = state.surveillance.center;
+
+        for (let i = 0; i < count; i++) {
+          const d = drones[i];
+          const slotAngle = state.surveillance.orbitAngle + (i / count) * Math.PI * 2;
+          const tx = c.x + Math.cos(slotAngle) * r;
+          const tz = c.z + Math.sin(slotAngle) * r;
+          const ty = getTerrainHeight(tx, tz) + CONFIG.DRONE_CRUISE_ALTITUDE;
+          d.targetPos.set(tx, ty, tz);
+        }
+      }
+
+      if (state.mode === 'IDLE') {
+        drones.forEach((d, idx) => {
+          const a = elapsedTime * 0.25 + (idx / CONFIG.DRONE_COUNT) * Math.PI * 2;
+          const r = 0.24 + Math.sin(elapsedTime * 0.7 + idx) * 0.03;
+          const px = Math.cos(a) * r;
+          const pz = Math.sin(a) * r;
+          d.targetPos.set(px, getTerrainHeight(px, pz) + CONFIG.DRONE_CRUISE_ALTITUDE, pz);
+        });
+      }
+
+      for (let i = 0; i < drones.length; i++) {
+        const d = drones[i];
+
+        const separation = new THREE.Vector3();
+        for (let j = 0; j < drones.length; j++) {
+          if (i === j) continue;
+          const diff = new THREE.Vector3().subVectors(d.mesh.position, drones[j].mesh.position);
+          const dist = diff.length();
+          if (dist > 0.0001 && dist < 0.065) {
+            separation.add(diff.normalize().multiplyScalar((0.065 - dist) * 2.5));
+          }
+        }
+
+        const desired = d.targetPos.clone();
+        desired.y += Math.sin(elapsedTime * 3.2 + d.phaseOffset) * 0.004;
+
+        const steer = desired.sub(d.mesh.position).multiplyScalar(3.4).add(separation);
+        d.velocity.lerp(steer, Math.min(1, dt * 5.5));
+        d.mesh.position.addScaledVector(d.velocity, dt);
+
+        const speed = d.velocity.length();
+        if (speed > 0.005) {
+          const lookTarget = d.mesh.position.clone().add(d.velocity);
+          lookTarget.y = d.mesh.position.y;
+          d.mesh.lookAt(lookTarget);
+          d.mesh.rotateX(Math.min(0.25, speed * 0.6));
+        }
+
+        d.rotors.forEach((rot, rIdx) => {
+          rot.rotation.y += (rIdx % 2 === 0 ? 1 : -1) * dt * 38;
+        });
+      }
+
+      if (waypointMarkerGroup.visible) {
+        const s = 1 + Math.sin(elapsedTime * 5) * 0.22;
+        wpPulseRing.scale.set(s, s, 1);
+      }
+
+      if (snapAnchorGroup.visible) {
+        snapAnchorRing.rotation.z = elapsedTime * 2.2;
+      }
+
+      if (state.attack.active) {
+        state.attack.timer -= dt;
+        const pulse = 0.75 + Math.sin(elapsedTime * 35) * 0.25;
+        impactSphere.scale.setScalar(pulse);
+        impactShockwave.scale.setScalar(0.8 + ((elapsedTime * 2.5) % 1.2));
+        impactShockwave.material.opacity = 1 - (((elapsedTime * 2.5) % 1.2) / 1.2);
+
+        for (let i = 0; i < CONFIG.DRONE_COUNT; i++) {
+          const beam = laserBeams[i];
+          const start = drones[i].mesh.position;
+          const end = state.attack.target;
+          beam.position.copy(start);
+          beam.lookAt(end);
+          const dist = start.distanceTo(end);
+          beam.scale.set(pulse, pulse, dist);
+          beam.material.opacity = 0.65 + Math.sin(elapsedTime * 40 + i) * 0.35;
+        }
+
+        if (state.attack.timer <= 0) {
+          state.attack.active = false;
+          attackBeamsGroup.visible = false;
+          impactGroup.visible = false;
+          resetSwarm();
+        }
+      }
+    }
+
+    const btnEnterXR = document.getElementById('btn-enter-xr');
+    const btnXRLabel = document.getElementById('btn-xr-label');
+    const xrBadge = document.getElementById('xr-status-badge');
+
+    async function setupWebXR() {
+      if (!('xr' in navigator)) {
+        btnEnterXR.disabled = true;
+        btnXRLabel.textContent = 'WebXR no disponible en este navegador';
+        return;
+      }
+
+      try {
+        const supported = await navigator.xr.isSessionSupported('immersive-ar');
+        if (!supported) {
+          btnEnterXR.disabled = true;
+          btnXRLabel.textContent = 'Realidad Mixta (immersive-ar) no soportada';
+          return;
+        }
+
+        btnEnterXR.disabled = false;
+        btnXRLabel.textContent = 'Entrar en Realidad Mixta (Quest 3/3S)';
+
+        btnEnterXR.addEventListener('click', async () => {
+          try {
+            const session = await navigator.xr.requestSession('immersive-ar', {
+              requiredFeatures: ['local-floor'],
+              optionalFeatures: ['hand-tracking']
+            });
+
+            renderer.xr.setReferenceSpaceType('local-floor');
+            await renderer.xr.setSession(session);
+          } catch (err) {
+            console.error('Error iniciando sesión WebXR:', err);
+            btnXRLabel.textContent = 'Error al iniciar sesión MR';
+          }
+        });
+      } catch (e) {
+        btnEnterXR.disabled = true;
+        btnXRLabel.textContent = 'Error comprobando WebXR';
+      }
+    }
+
+    renderer.xr.addEventListener('sessionstart', () => {
+      state.isXR = true;
+      renderer.setClearAlpha(0);
+      controls.enabled = false;
+      tacticalRoot.position.set(0, CONFIG.TABLE_HEIGHT_XR, CONFIG.TABLE_DISTANCE_XR);
+      xrBadge.textContent = 'Sesión MR Activa (Passthrough)';
+      xrBadge.className = 'text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-emerald-900/80 text-emerald-300';
+      document.getElementById('hud-overlay').classList.add('hidden');
+    });
+
+    renderer.xr.addEventListener('sessionend', () => {
+      state.isXR = false;
+      renderer.setClearColor(0x060b12, 1);
+      controls.enabled = true;
+      tacticalRoot.position.set(0, 0, 0);
+      xrBadge.textContent = 'Modo Escritorio 3D';
+      xrBadge.className = 'text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300';
+      document.getElementById('hud-overlay').classList.remove('hidden');
+    });
+
+    setupWebXR();
+
+    document.getElementById('btn-reset-swarm').addEventListener('click', resetSwarm);
+    document.getElementById('btn-toggle-help').addEventListener('click', () => {
+      document.getElementById('help-panel').classList.toggle('hidden');
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsedTime = clock.getElapsedTime();
+
+      if (state.isXR) {
+        processXRHandGestures(dt);
+      } else {
+        controls.update();
+        processDesktopHold(dt);
+      }
+
+      updateSwarmPhysics(dt, elapsedTime);
+      renderDroneCameraFeeds(elapsedTime);
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
