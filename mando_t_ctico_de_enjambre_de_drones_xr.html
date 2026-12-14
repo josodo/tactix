@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Mando Táctico de Enjambre de Drones - Meta Quest 3/3S (WebXR)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap');
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #060b12;
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* Estilo sutil de panel táctico translúcido */
+    .tactical-panel {
+      background: rgba(9, 16, 28, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .btn-xr-glow {
+      background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 50%, #38bdf8 100%);
+      box-shadow: 0 0 24px rgba(14, 165, 233, 0.45);
+      transition: all 0.2s ease;
+    }
+
+    .btn-xr-glow:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 0 32px rgba(56, 189, 248, 0.7);
+    }
+
+    .btn-xr-glow:disabled {
+      background: #1e293b;
+      color: #64748b;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+  </style>
+
+  <!-- Import Map para Three.js r165 y sus complementos oficiales -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Contenedor principal del lienzo WebGL / WebXR -->
+  <div id="canvas-container" class="fixed inset-0 z-0"></div>
+
+  <!-- HUD Superpuesto para escritorio y lanzamiento de sesión XR -->
+  <div id="hud-overlay" class="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-6">
+    
+    <!-- Cabecera superior: Estado del sistema y botón XR -->
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="tactical-panel rounded-2xl p-4 max-w-md pointer-events-auto">
+        <div class="flex items-center gap-2.5 mb-1">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-sky-400 animate-pulse"></span>
+          <h1 class="text-sm sm:text-base font-bold tracking-wider uppercase text-sky-300 font-mono-tech">
+            SWARM-OPS MR // QUEST 3/3S
+          </h1>
+        </div>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Consola táctica de defensa en Realidad Mixta. Escala del tablero: <span class="text-sky-300 font-mono-tech">1.20m = 60m × 60m</span> (1m táctico = 2cm).
+        </p>
+
+        <!-- Telemetría rápida del enjambre -->
+        <div class="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-slate-700/60 text-center font-mono-tech">
+          <div class="bg-slate-900/70 rounded-xl p-2">
+            <div class="text-[10px] text-slate-400">ESTADO</div>
+            <div id="hud-mode" class="text-xs font-bold text-emerald-400 truncate">PATRULLA</div>
+          </div>
+          <div class="bg-slate-900/70 rounded-xl p-2">
+            <div class="text-[10px] text-slate-400">DRONES</div>
+            <div id="hud-drones" class="text-xs font-bold text-sky-300">8 / 8 ACT</div>
+          </div>
+          <div class="bg-slate-900/70 rounded-xl p-2">
+            <div class="text-[10px] text-slate-400">PERÍMETRO</div>
+            <div id="hud-perim" class="text-xs font-bold text-amber-300">-- m</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controles de sesión WebXR y herramientas -->
+      <div class="flex flex-col items-end gap-2.5 pointer-events-auto">
+        <button id="btn-enter-xr" class="btn-xr-glow text-slate-950 font-bold text-xs sm:text-sm px-5 py-3.5 rounded-2xl tracking-wide uppercase flex items-center gap-2">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 005 0" />
+          </svg>
+          <span id="btn-xr-label">Comprobando WebXR...</span>
+        </button>
+
+        <div class="flex gap-2">
+          <button id="btn-reset-swarm" class="tactical-panel hover:bg-slate-800/90 text-slate-200 text-xs font-medium px-3.5 py-2 rounded-xl transition">
+            Reagrupar Enjambre
+          </button>
+          <button id="btn-toggle-help" class="tactical-panel hover:bg-slate-800/90 text-sky-300 text-xs font-medium px-3.5 py-2 rounded-xl transition">
+            Guía Gestos
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Barra de progreso flotante para modo escritorio -->
+    <div id="desktop-progress-pill" class="hidden self-center tactical-panel rounded-full px-5 py-2.5 flex items-center gap-3">
+      <div id="desktop-progress-dot" class="w-3 h-3 rounded-full bg-red-500 animate-ping"></div>
+      <span id="desktop-progress-text" class="text-xs font-mono-tech font-semibold text-white">FIJANDO PUNTO... 0%</span>
+    </div>
+
+    <!-- Panel inferior colapsable con instrucciones detalladas -->
+    <div id="help-panel" class="tactical-panel rounded-2xl p-4 max-w-3xl self-center w-full pointer-events-auto transition-all">
+      <div class="flex items-center justify-between mb-2.5">
+        <span class="text-xs font-bold uppercase tracking-wider text-sky-400 font-mono-tech">
+          Protocolos de Interacción (Hand-Tracking Quest 3/3S & Simulador Ratón)
+        </span>
+        <span id="xr-status-badge" class="text-[11px] font-mono-tech px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-300">
+          Modo Escritorio 3D
+        </span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+        <div class="bg-slate-900/75 border border-red-500/30 rounded-xl p-3">
+          <div class="font-bold text-red-400 mb-1 flex items-center gap-1.5">
+            <span>1. DESPLAZAMIENTO (2.0s)</span>
+          </div>
+          <p class="text-slate-300 leading-snug">
+            <strong>Quest:</strong> Toca el mapa con el <em>dedo índice</em> quieto durante <strong>2s</strong>.<br>
+            <strong>PC:</strong> Mantén <em>Clic Izquierdo</em> quieto 2s sobre el mapa.
+          </p>
+        </div>
+        <div class="bg-slate-900/75 border border-cyan-500/30 rounded-xl p-3">
+          <div class="font-bold text-cyan-400 mb-1 flex items-center gap-1.5">
+            <span>2. VIGILANCIA PERIMETRAL</span>
+          </div>
+          <p class="text-slate-300 leading-snug">
+            <strong>Quest:</strong> Desliza el <em>dedo índice</em> dibujando un círculo en el mapa.<br>
+            <strong>PC:</strong> Arrastra con <em>Clic Izquierdo</em> formando un círculo. Despliega drones cada ≤5m y sus cámaras.
+          </p>
+        </div>
+        <div class="bg-slate-900/75 border border-amber-500/30 rounded-xl p-3">
+          <div class="font-bold text-amber-400 mb-1 flex items-center gap-1.5">
+            <span>3. ATAQUE COORDINADO (3.0s)</span>
+          </div>
+          <p class="text-slate-300 leading-snug">
+            <strong>Quest:</strong> Mantén el <em>puño cerrado</em> sobre el objetivo durante <strong>3s</strong>.<br>
+            <strong>PC:</strong> Mantén <em>Clic Derecho</em> (o tecla <code>F</code>) 3s sobre el blanco.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    /**
+     * ============================================================================
+     * CONFIGURACIÓN TÁCTICA Y CONSTANTES DE ESCALA
+     * ============================================================================
+     * El minimapa mide 1.20m x 1.20m en el espacio real de WebXR (1 unidad = 1m).
+     * Representa un sector táctico real de 60m x 60m.
+     * Por tanto: 1 metro real en el tablero = 50 metros tácticos.
+     * 5 metros tácticos de separación máxima = 0.10 metros (10 cm) en el minimapa.
+     */
+    const CONFIG = {
+      BOARD_SIZE_M: 1.20,          // 1.20m x 1.20m en espacio físico XR
+      TACTICAL_AREA_M: 60.0,       // 60m x 60m en el teatro de operaciones
+      MAX_DRONE_SPACING_TACTICAL: 5.0, // Máximo 5 metros tácticos entre drones vigilando
+      DRONE_COUNT: 8,              // 8 drones en el enjambre
+      WAYPOINT_HOLD_TIME: 2.0,     // 2.0 segundos toque sostenido para waypoint
+      ATTACK_HOLD_TIME: 3.0,       // 3.0 segundos puño cerrado para ataque
+      TOUCH_TOLERANCE_M: 0.030,    // 3.0 cm de desplazamiento para pasar de toque fijo a dibujo de círculo
+      DRAW_MIN_RADIUS_M: 0.055,    // Radio mínimo (5.5 cm = 2.75m tácticos) para validar círculo
+      ENTER_HEIGHT_M: 0.060,       // ±6.0 cm de altura respecto al terreno para iniciar toque/dibujo
+      EXIT_HEIGHT_M: 0.160,        // ±16.0 cm de histéresis vertical una vez iniciado el trazo
+      DRAW_GRACE_PERIOD_S: 0.320,  // 320 ms de margen ante micro-oclusiones o subidas breves del dedo
+      EMA_ALPHA: 0.35,             // Factor de suavizado exponencial para filtrar jitter del tracking
+      MIN_VERTEX_DIST_M: 0.015,    // 1.5 cm de distancia mínima entre vértices del trazo
+      AUTO_SNAP_DIST_M: 0.065,     // 6.5 cm de radio magnético para auto-cerrar el círculo
+      AUTO_SNAP_MIN_POINTS: 12,    // Mínimo de puntos antes de habilitar el auto-cierre
+      DRONE_CRUISE_ALTITUDE: 0.14, // Altura de vuelo base sobre el terreno (14 cm)
+      TABLE_HEIGHT_XR: 0.88,       // Altura cómoda frente al usuario en XR (88 cm)
+      TABLE_DISTANCE_XR: -0.68     // Distancia frente al usuario en XR (68 cm)
+    };
+// ... existing code ... -->
+    const state = {
+      mode: 'IDLE', // 'IDLE' | 'WAYPOINT' | 'SURVEILLANCE' | 'ATTACK'
+      isXR: false,
+      waypointPos: new THREE.Vector3(0, 0, 0),
+      surveillance: {
+        active: false,
+        center: new THREE.Vector3(),
+        radiusMap: 0,
+        radiusTactical: 0,
+        perimeterTactical: 0,
+        assignedCount: 0,
+        orbitAngle: 0
+      },
+      attack: {
+        active: false,
+        target: new THREE.Vector3(),
+        timer: 0,
+        duration: 5.5 // Duración de la descarga energética tras fijar el blanco
+      },
+      // Estado de interacción táctil / gestual con histéresis, EMA y grace period
+      interaction: {
+        type: 'NONE', // 'NONE' | 'TOUCH_HOLD' | 'DRAWING_CIRCLE' | 'FIST_HOLD'
+        handIndex: -1,
+        startPos: new THREE.Vector3(),
+        currentPos: new THREE.Vector3(),
+        filteredPos: new THREE.Vector3(),
+        hasFilteredPos: false,
+        holdTimer: 0,
+        graceTimer: 0,
+        drawPoints: [],
+        lastDrawPoint: new THREE.Vector3()
+      }
+    };
+// ... existing code ... -->
+    // 3. Trazo en vivo al dibujar círculo + Ancla visual de auto-cierre + Círculo táctico
+    const drawLineMat = new THREE.LineBasicMaterial({ color: 0x22d3ee, linewidth: 2 });
+    const drawLineGeo = new THREE.BufferGeometry();
+    const drawLineMesh = new THREE.Line(drawLineGeo, drawLineMat);
+    drawLineMesh.visible = false;
+    tacticalRoot.add(drawLineMesh);
+
+    // Anillo guía en el punto inicial del círculo para indicar el cierre magnético (Auto-Snap)
+    const snapAnchorGroup = new THREE.Group();
+    snapAnchorGroup.visible = false;
+    tacticalRoot.add(snapAnchorGroup);
+
+    const snapAnchorRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.022, 0.032, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+    );
+    const snapAnchorZone = new THREE.Mesh(
+      new THREE.RingGeometry(0.060, 0.065, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32, side: THREE.DoubleSide })
+    );
+    snapAnchorGroup.add(snapAnchorRing, snapAnchorZone);
+
+    const perimeterVisualGroup = new THREE.Group();
+// ... existing code ... -->
+    function resetSwarm() {
+      state.mode = 'IDLE';
+      state.surveillance.active = false;
+      state.attack.active = false;
+      waypointMarkerGroup.visible = false;
+      perimeterVisualGroup.visible = false;
+      attackBeamsGroup.visible = false;
+      impactGroup.visible = false;
+      progressRingGroup.visible = false;
+      drawLineMesh.visible = false;
+      snapAnchorGroup.visible = false;
+      updateSurveillanceMonitorsLayout(0);
+// ... existing code ... -->
+    /**
+     * Procesa los gestos de las manos en cada frame WebXR con:
+     * 1) Histéresis vertical (ENTER_HEIGHT_M vs EXIT_HEIGHT_M)
+     * 2) Grace period de 320ms ante micro-oclusiones
+     * 3) Filtro EMA en coordenadas (x, z)
+     * 4) Desacoplamiento de intención y auto-cierre magnético (Auto-Snap)
+     */
+    function processXRHandGestures(dt) {
+      let activeHandTrackedThisFrame = false;
+
+      for (let i = 0; i < hands.length; i++) {
+        // Si ya tenemos una mano enganchada en un gesto activo, priorizar esa misma mano
+        if (state.interaction.type !== 'NONE' && state.interaction.handIndex !== -1 && state.interaction.handIndex !== i) {
+          continue;
+        }
+
+        const hand = hands[i];
+        const cursor = handCursors[i];
+
+        // Actualizar visualización de articulaciones
+        if (hand.userData.jointMeshes) {
+          for (const [jName, mesh] of Object.entries(hand.userData.jointMeshes)) {
+            const jObj = hand.joints[jName];
+            if (jObj && jObj.visible) {
+              mesh.visible = true;
+              mesh.position.copy(jObj.position);
+            } else {
+              mesh.visible = false;
+            }
+          }
+        }
+
+        const indexTip = hand.joints['index-finger-tip'];
+        const wrist = hand.joints['wrist'];
+        if (!indexTip || !indexTip.visible) {
+          cursor.visible = false;
+          continue;
+        }
+
+        // Proyección sobre el minimapa
+        const isFist = isHandClosedFist(hand);
+        const refWorldPos = (isFist && wrist && wrist.visible) ? wrist.position : indexTip.position;
+        const { local, inside } = worldToBoardLocal(refWorldPos);
+        const terrainY = inside ? getTerrainHeight(local.x, local.z) : 0;
+        const heightAboveMap = local.y - terrainY;
+
+        // Mostrar cursor táctico proyectado sobre el terreno si la mano está sobre el tablero
+        if (inside && heightAboveMap > -0.06 && heightAboveMap < 0.35) {
+          cursor.visible = true;
+          const projectedWorld = tacticalRoot.localToWorld(new THREE.Vector3(local.x, terrainY + 0.008, local.z));
+          cursor.position.copy(projectedWorld);
+          cursor.material.color.setHex(isFist ? 0xf59e0b : 0x22d3ee);
+        } else {
+          cursor.visible = false;
+        }
+
+        // 1. Gesto de PUÑO CERRADO (Ataque 3.0s) - solo si no estamos ya dibujando un círculo
+        if (state.interaction.type !== 'DRAWING_CIRCLE' && inside && isFist && heightAboveMap > -0.05 && heightAboveMap < 0.25) {
+          activeHandTrackedThisFrame = true;
+          state.interaction.graceTimer = 0;
+          const targetPt = new THREE.Vector3(local.x, terrainY, local.z);
+
+          if (state.interaction.type !== 'FIST_HOLD' || state.interaction.handIndex !== i) {
+            state.interaction.type = 'FIST_HOLD';
+            state.interaction.handIndex = i;
+            state.interaction.startPos.copy(targetPt);
+            state.interaction.holdTimer = 0;
+            drawLineMesh.visible = false;
+            snapAnchorGroup.visible = false;
+          } else {
+            state.interaction.startPos.lerp(targetPt, 0.15);
+            state.interaction.holdTimer += dt;
+            const prog = state.interaction.holdTimer / CONFIG.ATTACK_HOLD_TIME;
+            updateProgressRing(prog, state.interaction.startPos, true);
+
+            if (state.interaction.holdTimer >= CONFIG.ATTACK_HOLD_TIME) {
+              commandAttack(state.interaction.startPos);
+              clearInteractionState();
+            }
+          }
+          break;
+        }
+
+        // 2. Interacción con DEDO ÍNDICE aplicando Histéresis Vertical
+        const isAlreadyDrawing = (state.interaction.type === 'DRAWING_CIRCLE' && state.interaction.handIndex === i);
+        const activeVerticalLimit = isAlreadyDrawing ? CONFIG.EXIT_HEIGHT_M : CONFIG.ENTER_HEIGHT_M;
+        const isWithinSurfaceBand = inside && !isFist && Math.abs(heightAboveMap) <= activeVerticalLimit;
+
+        if (isWithinSurfaceBand) {
+          activeHandTrackedThisFrame = true;
+          state.interaction.graceTimer = 0;
+
+          // Aplicar suavizado exponencial (EMA) en (x, z) para eliminar vibración óptica
+          if (!state.interaction.hasFilteredPos || state.interaction.type === 'NONE') {
+            state.interaction.filteredPos.set(local.x, terrainY, local.z);
+            state.interaction.hasFilteredPos = true;
+          } else {
+            state.interaction.filteredPos.x += CONFIG.EMA_ALPHA * (local.x - state.interaction.filteredPos.x);
+            state.interaction.filteredPos.z += CONFIG.EMA_ALPHA * (local.z - state.interaction.filteredPos.z);
+            state.interaction.filteredPos.y = getTerrainHeight(state.interaction.filteredPos.x, state.interaction.filteredPos.z);
+          }
+
+          const smoothPt = state.interaction.filteredPos.clone();
+
+          if (state.interaction.type === 'NONE' || state.interaction.handIndex !== i) {
+            state.interaction.type = 'TOUCH_HOLD';
+            state.interaction.handIndex = i;
+            state.interaction.startPos.copy(smoothPt);
+            state.interaction.currentPos.copy(smoothPt);
+            state.interaction.holdTimer = 0;
+            state.interaction.drawPoints = [smoothPt.clone()];
+            state.interaction.lastDrawPoint.copy(smoothPt);
+          } else if (state.interaction.type === 'TOUCH_HOLD') {
+            const distMoved = Math.hypot(
+              smoothPt.x - state.interaction.startPos.x,
+              smoothPt.z - state.interaction.startPos.z
+            );
+
+            if (distMoved > CONFIG.TOUCH_TOLERANCE_M) {
+              // Desacoplar intención: cancelar temporizador de waypoint y bloquear modo círculo
+              state.interaction.type = 'DRAWING_CIRCLE';
+              state.interaction.holdTimer = 0;
+              progressRingGroup.visible = false;
+
+              state.interaction.drawPoints.push(smoothPt.clone());
+              state.interaction.lastDrawPoint.copy(smoothPt);
+              updateLiveDrawLine();
+
+              // Mostrar anillo guía en el punto inicial para facilitar el cierre
+              snapAnchorGroup.visible = true;
+              snapAnchorGroup.position.copy(state.interaction.startPos);
+              snapAnchorGroup.position.y += 0.008;
+            } else {
+              // Dedo quieto -> cargar barra de 2 segundos para Waypoint
+              state.interaction.holdTimer += dt;
+              const prog = state.interaction.holdTimer / CONFIG.WAYPOINT_HOLD_TIME;
+              updateProgressRing(prog, state.interaction.startPos, false);
+
+              if (state.interaction.holdTimer >= CONFIG.WAYPOINT_HOLD_TIME) {
+                commandWaypoint(state.interaction.startPos);
+                clearInteractionState();
+              }
+            }
+          } else if (state.interaction.type === 'DRAWING_CIRCLE') {
+            const stepDist = Math.hypot(
+              smoothPt.x - state.interaction.lastDrawPoint.x,
+              smoothPt.z - state.interaction.lastDrawPoint.z
+            );
+
+            if (stepDist >= CONFIG.MIN_VERTEX_DIST_M) {
+              state.interaction.drawPoints.push(smoothPt.clone());
+              state.interaction.lastDrawPoint.copy(smoothPt);
+              updateLiveDrawLine();
+
+              // Comprobar Auto-Snap Closure (cierre automático magnético al volver cerca del origen)
+              const distToOrigin = Math.hypot(
+                smoothPt.x - state.interaction.startPos.x,
+                smoothPt.z - state.interaction.startPos.z
+              );
+
+              if (state.interaction.drawPoints.length >= CONFIG.AUTO_SNAP_MIN_POINTS) {
+                // Iluminar anillo de cierre cuando el dedo se acerca al punto inicial
+                const nearOrigin = distToOrigin <= CONFIG.AUTO_SNAP_DIST_M * 1.45;
+                snapAnchorRing.material.color.setHex(nearOrigin ? 0x10b981 : 0x22d3ee);
+                snapAnchorRing.scale.setScalar(nearOrigin ? 1.35 : 1.0);
+
+                if (distToOrigin <= CONFIG.AUTO_SNAP_DIST_M) {
+                  // Cerrar anillo conectando con el punto inicial y desplegar vigilancia
+                  state.interaction.drawPoints.push(state.interaction.startPos.clone());
+                  commandSurveillance(state.interaction.drawPoints);
+                  clearInteractionState();
+                }
+              }
+            }
+          }
+          break;
+        }
+      }
+
+      // 3. Gestión de pérdida de tracking o levantamiento de mano con Grace Period (320 ms)
+      if (!activeHandTrackedThisFrame && state.interaction.type !== 'NONE') {
+        state.interaction.graceTimer += dt;
+
+        // Si estamos dibujando un círculo, tolerar micro-cortes hasta DRAW_GRACE_PERIOD_S
+        if (state.interaction.type === 'DRAWING_CIRCLE' && state.interaction.graceTimer < CONFIG.DRAW_GRACE_PERIOD_S) {
+          return;
+        }
+
+        // Una vez expirado el margen de gracia, finalizar o cancelar según corresponda
+        if (state.interaction.type === 'DRAWING_CIRCLE') {
+          commandSurveillance(state.interaction.drawPoints);
+        }
+        clearInteractionState();
+      }
+    }
+
+    function clearInteractionState() {
+      state.interaction.type = 'NONE';
+      state.interaction.handIndex = -1;
+      state.interaction.holdTimer = 0;
+      state.interaction.graceTimer = 0;
+      state.interaction.hasFilteredPos = false;
+      state.interaction.drawPoints = [];
+      progressRingGroup.visible = false;
+      drawLineMesh.visible = false;
+      snapAnchorGroup.visible = false;
+    }
+
+    function updateLiveDrawLine() {
+      const pts = state.interaction.drawPoints.map(p => new THREE.Vector3(p.x, p.y + 0.01, p.z));
+      if (pts.length >= 2) {
+        drawLineGeo.setFromPoints(pts);
+        drawLineMesh.visible = true;
+      }
+    }
+// ... existing code ... -->
+    renderer.domElement.addEventListener('pointermove', e => {
+      lastMouseClient = { x: e.clientX, y: e.clientY };
+      if (state.isXR || !desktopPointerDown) return;
+
+      const hit = getMapHitFromEvent(e.clientX, e.clientY);
+      if (!hit) return;
+
+      // Suavizado EMA también en simulador de escritorio para consistencia
+      if (!state.interaction.hasFilteredPos) {
+        state.interaction.filteredPos.copy(hit);
+        state.interaction.hasFilteredPos = true;
+      } else {
+        state.interaction.filteredPos.x += CONFIG.EMA_ALPHA * (hit.x - state.interaction.filteredPos.x);
+        state.interaction.filteredPos.z += CONFIG.EMA_ALPHA * (hit.z - state.interaction.filteredPos.z);
+        state.interaction.filteredPos.y = getTerrainHeight(state.interaction.filteredPos.x, state.interaction.filteredPos.z);
+      }
+      const smoothHit = state.interaction.filteredPos.clone();
+
+      if (state.interaction.type === 'TOUCH_HOLD') {
+        const distMoved = Math.hypot(
+          smoothHit.x - state.interaction.startPos.x,
+          smoothHit.z - state.interaction.startPos.z
+        );
+        if (distMoved > CONFIG.TOUCH_TOLERANCE_M) {
+          state.interaction.type = 'DRAWING_CIRCLE';
+          state.interaction.holdTimer = 0;
+          progressRingGroup.visible = false;
+          desktopPill.classList.add('hidden');
+          state.interaction.drawPoints.push(smoothHit.clone());
+          state.interaction.lastDrawPoint.copy(smoothHit);
+          updateLiveDrawLine();
+
+          snapAnchorGroup.visible = true;
+          snapAnchorGroup.position.copy(state.interaction.startPos);
+          snapAnchorGroup.position.y += 0.008;
+        }
+      } else if (state.interaction.type === 'DRAWING_CIRCLE') {
+        const stepDist = Math.hypot(
+          smoothHit.x - state.interaction.lastDrawPoint.x,
+          smoothHit.z - state.interaction.lastDrawPoint.z
+        );
+        if (stepDist >= CONFIG.MIN_VERTEX_DIST_M) {
+          state.interaction.drawPoints.push(smoothHit.clone());
+          state.interaction.lastDrawPoint.copy(smoothHit);
+          updateLiveDrawLine();
+
+          const distToOrigin = Math.hypot(
+            smoothHit.x - state.interaction.startPos.x,
+            smoothHit.z - state.interaction.startPos.z
+          );
+          if (state.interaction.drawPoints.length >= CONFIG.AUTO_SNAP_MIN_POINTS) {
+            const nearOrigin = distToOrigin <= CONFIG.AUTO_SNAP_DIST_M * 1.45;
+            snapAnchorRing.material.color.setHex(nearOrigin ? 0x10b981 : 0x22d3ee);
+            snapAnchorRing.scale.setScalar(nearOrigin ? 1.35 : 1.0);
+
+            if (distToOrigin <= CONFIG.AUTO_SNAP_DIST_M) {
+              state.interaction.drawPoints.push(state.interaction.startPos.clone());
+              commandSurveillance(state.interaction.drawPoints);
+              desktopPointerDown = false;
+              controls.enabled = true;
+              clearInteractionState();
+            }
+          }
+        }
+      } else if (state.interaction.type === 'FIST_HOLD') {
+        state.interaction.startPos.lerp(smoothHit, 0.25);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      if (state.isXR) return;
+      controls.enabled = true;
+      if (!desktopPointerDown) return;
+      desktopPointerDown = false;
+
+      if (state.interaction.type === 'DRAWING_CIRCLE') {
+        commandSurveillance(state.interaction.drawPoints);
+      }
+      clearInteractionState();
+      desktopPill.classList.add('hidden');
+    });
+// ... existing code ... -->
