@@ -846,54 +846,57 @@
     const tmpWorldDronePos = new THREE.Vector3();
     const tmpWorldLookTarget = new THREE.Vector3();
 
-    function renderDroneCameraFeeds() {
+function renderDroneCameraFeeds() {
       if (!state.surveillance.active || state.surveillance.assignedCount <= 0) return;
 
       const count = state.surveillance.assignedCount;
-      const camerasPerFrame = Math.min(2, count);
+      const idx = cameraRenderCursor % count;
+      cameraRenderCursor = (cameraRenderCursor + 1) % count;
 
+      const mon = droneMonitors[idx];
+      const drone = drones[idx];
+
+      // 1. Guardar estado actual de WebXR, RenderTarget y sombras
       const prevXrEnabled = renderer.xr.enabled;
+      const prevRenderTarget = renderer.getRenderTarget();
+      const prevShadowAutoUpdate = renderer.shadowMap.autoUpdate;
+
       renderer.xr.enabled = false;
+      renderer.shadowMap.autoUpdate = false;
 
       const prevMonitorsVis = monitorsGroup.visible;
       monitorsGroup.visible = false;
 
-      // Ocultar temporalmente oclusores y cursores de manos durante la captura de cámaras de drones
       handOccluderGroups.forEach(g => { g.visible = false; });
       handCursors.forEach(c => { c.userData.prevVis = c.visible; c.visible = false; });
 
+      // 2. Renderizar la cámara del dron en su textura offscreen
+      drone.mesh.visible = false;
+      drone.mesh.getWorldPosition(tmpWorldDronePos);
+      mon.camera.position.copy(tmpWorldDronePos);
+      mon.camera.position.y -= 0.015;
+
+      const localLookX = THREE.MathUtils.lerp(drone.mesh.position.x, state.surveillance.center.x, 0.25);
+      const localLookZ = THREE.MathUtils.lerp(drone.mesh.position.z, state.surveillance.center.z, 0.25);
+      const localLookY = getTerrainHeight(localLookX, localLookZ);
+      tmpWorldLookTarget.set(localLookX, localLookY, localLookZ);
+      tacticalRoot.localToWorld(tmpWorldLookTarget);
+
+      mon.camera.lookAt(tmpWorldLookTarget);
+      mon.camera.updateMatrixWorld();
+
       renderer.setClearColor(0x060b12, 1);
+      renderer.setRenderTarget(mon.renderTarget);
+      renderer.clear();
+      renderer.render(scene, mon.camera);
 
-      for (let step = 0; step < camerasPerFrame; step++) {
-        const idx = (cameraRenderCursor + step) % count;
-        const mon = droneMonitors[idx];
-        const drone = drones[idx];
+      drone.mesh.visible = true;
 
-        drone.mesh.visible = false;
-        drone.mesh.getWorldPosition(tmpWorldDronePos);
-        mon.camera.position.copy(tmpWorldDronePos);
-        mon.camera.position.y -= 0.015;
+      // 3. Restaurar WebXR PRIMERO y después el RenderTarget original de las gafas
+      renderer.xr.enabled = prevXrEnabled;
+      renderer.shadowMap.autoUpdate = prevShadowAutoUpdate;
+      renderer.setRenderTarget(prevRenderTarget);
 
-        // Mirar hacia el terreno justo debajo del dron con ligera orientación al centro del perímetro
-        const localLookX = THREE.MathUtils.lerp(drone.mesh.position.x, state.surveillance.center.x, 0.25);
-        const localLookZ = THREE.MathUtils.lerp(drone.mesh.position.z, state.surveillance.center.z, 0.25);
-        const localLookY = getTerrainHeight(localLookX, localLookZ);
-        tmpWorldLookTarget.set(localLookX, localLookY, localLookZ);
-        tacticalRoot.localToWorld(tmpWorldLookTarget);
-
-        mon.camera.lookAt(tmpWorldLookTarget);
-        mon.camera.updateMatrixWorld();
-
-        renderer.setRenderTarget(mon.renderTarget);
-        renderer.clear();
-        renderer.render(scene, mon.camera);
-
-        drone.mesh.visible = true;
-      }
-
-      cameraRenderCursor = (cameraRenderCursor + camerasPerFrame) % count;
-
-      renderer.setRenderTarget(null);
       if (state.isXR) {
         renderer.setClearColor(0x000000, 0);
       } else {
@@ -903,8 +906,6 @@
       monitorsGroup.visible = prevMonitorsVis;
       handOccluderGroups.forEach(g => { g.visible = state.isXR; });
       handCursors.forEach(c => { c.visible = !!c.userData.prevVis; });
-
-      renderer.xr.enabled = prevXrEnabled;
     }
 
     function updateHUD() {
