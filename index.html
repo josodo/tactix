@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>SWARM-OPS // Estudio de Elicitación de Gestos (WoZ + WebXR)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap');
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background-color: #060b12;
+      font-family: 'Inter', sans-serif;
+      color: #e2e8f0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+
+    canvas { display: block; width: 100vw; height: 100vh; }
+
+    .tactical-panel {
+      background: rgba(9, 16, 28, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.30);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .btn-xr-glow {
+      background: linear-gradient(135deg, #0284c7 0%, #0ea5e9 50%, #38bdf8 100%);
+      box-shadow: 0 0 24px rgba(14, 165, 233, 0.45);
+      transition: all 0.2s ease;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- ESCENA 3D (Visible en modo Participante XR / Escritorio) -->
+  <div id="canvas-container" class="fixed inset-0 z-0"></div>
+
+  <!-- MODAL DE SELECCIÓN DE ROL AL INICIAR -->
+  <div id="role-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/95 p-4">
+    <div class="tactical-panel rounded-3xl p-6 max-w-lg w-full text-center space-y-5">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-mono-tech mb-2">
+          <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          ESTUDIO DE ELICITACIÓN // MAGO DE OZ
+        </div>
+        <h1 class="text-2xl font-bold text-white tracking-tight">SWARM-OPS MR Lab</h1>
+        <p class="text-xs text-slate-400 mt-1">
+          Conecta el visor Meta Quest 3 del participante con el móvil del investigador mediante un código de sala de 4 dígitos.
+        </p>
+      </div>
+
+      <div class="bg-slate-900/90 border border-slate-700/80 rounded-2xl p-4">
+        <label class="block text-[11px] font-mono-tech uppercase text-slate-400 mb-1.5">Código de Sala (4 dígitos)</label>
+        <input id="room-code-input" type="text" maxlength="4" value="4821"
+          class="w-36 text-center text-2xl font-mono-tech font-bold tracking-[0.25em] bg-slate-950 border border-sky-500/50 rounded-xl py-2 text-sky-300 focus:outline-none focus:border-sky-300" />
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button id="btn-choose-participant" class="btn-xr-glow text-slate-950 font-bold text-sm py-4 px-4 rounded-2xl flex flex-col items-center gap-1">
+          <span>Participante (Quest 3)</span>
+          <span class="text-[10px] font-normal opacity-80">Vista 3D / WebXR + Log de manos</span>
+        </button>
+        <button id="btn-choose-wizard" class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm py-4 px-4 rounded-2xl flex flex-col items-center gap-1 transition">
+          <span>Mago de Oz (Móvil)</span>
+          <span class="text-[10px] font-normal opacity-80">Panel remoto de control de tareas</span>
+        </button>
+      </div>
+
+      <p class="text-[11px] text-slate-500 leading-relaxed">
+        <strong>Nota sobre vídeo egocéntrico:</strong> Por seguridad de Horizon OS, el navegador no puede grabar el passthrough directamente. Inicia la grabación de vídeo nativa en Meta Quest 3 antes de comenzar la Tarea 1; esta app registra los timestamps y las articulaciones 3D en JSON para sincronizarlo.
+      </p>
+    </div>
+  </div>
+
+  <!-- HUD PARTICIPANTE (Escritorio / Pre-XR) -->
+  <div id="participant-hud" class="hidden fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="tactical-panel rounded-2xl p-4 max-w-md pointer-events-auto">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <div class="flex items-center gap-2">
+            <span id="conn-dot-p" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="conn-text-p" class="text-[11px] font-mono-tech text-slate-300">SALA --</span>
+          </div>
+          <span id="rec-badge" class="text-[10px] font-mono-tech px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30">LOG LISTO</span>
+        </div>
+        <h2 id="hud-task-title" class="text-sm font-bold text-sky-300 font-mono-tech mt-2">ESPERANDO TAREA...</h2>
+        <p id="hud-task-desc" class="text-xs text-slate-200 leading-relaxed mt-0.5">
+          El investigador enviará la instrucción para el siguiente gesto.
+        </p>
+      </div>
+
+      <div class="flex flex-col items-end gap-2 pointer-events-auto">
+        <button id="btn-enter-xr" class="btn-xr-glow text-slate-950 font-bold text-xs px-5 py-3 rounded-2xl uppercase">
+          <span id="btn-xr-label">Comprobando WebXR...</span>
+        </button>
+        <button id="btn-download-log" class="tactical-panel hover:bg-slate-800 text-xs px-3.5 py-2 rounded-xl text-emerald-300 font-mono-tech">
+          Descargar JSON (0 eventos)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONSOLA MÓVIL MAGO DE OZ -->
+  <div id="wizard-ui" class="hidden fixed inset-0 z-40 bg-slate-950 overflow-y-auto p-4 pb-10">
+    <div class="max-w-md mx-auto space-y-4">
+      <div class="tactical-panel rounded-2xl p-4 flex items-center justify-between">
+        <div>
+          <div class="text-[10px] font-mono-tech text-amber-400 uppercase tracking-wider">Consola Mago de Oz</div>
+          <div id="wizard-room-label" class="text-base font-bold font-mono-tech text-white">SALA ----</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="conn-dot-w" class="w-3 h-3 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="conn-text-w" class="text-xs font-mono-tech text-slate-300">Conectando...</span>
+        </div>
+      </div>
+
+      <!-- Control de grabación de sesión -->
+      <div class="tactical-panel rounded-2xl p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-200 uppercase font-mono-tech">Participante / Log</span>
+          <span id="wizard-timer" class="text-xs font-mono-tech text-sky-300">00:00</span>
+        </div>
+        <input id="participant-id-input" type="text" placeholder="ID Participante (ej: P01)" value="P01"
+          class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white font-mono-tech" />
+        <div class="grid grid-cols-2 gap-2">
+          <button id="wiz-btn-start-session" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs py-2.5 rounded-xl">
+            Iniciar Registro
+          </button>
+          <button id="wiz-btn-export-log" class="bg-slate-800 hover:bg-slate-700 border border-sky-500/40 text-sky-300 font-bold text-xs py-2.5 rounded-xl">
+            Pedir Descarga JSON
+          </button>
+        </div>
+      </div>
+
+      <!-- TAREA 1 -->
+      <div class="tactical-panel rounded-2xl p-4 space-y-2.5 border-l-4 border-l-sky-400">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-sky-300 font-mono-tech">TAREA 1 // INDIVIDUAL</span>
+          <span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/20 text-sky-300">Abstracción Baja</span>
+        </div>
+        <p class="text-xs text-slate-300">Seleccionar el dron <strong>D1</strong> y enviarlo al <strong>Punto A</strong> (baliza roja).</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-cmd="TASK_1_PROMPT" class="wiz-cmd bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-3 rounded-xl">
+            1. Mostrar Tarea
+          </button>
+          <button data-cmd="TASK_1_EXEC" class="wiz-cmd bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold py-3 rounded-xl">
+            ▶ Ejecutar Animación
+          </button>
+        </div>
+      </div>
+
+      <!-- TAREA 2 -->
+      <div class="tactical-panel rounded-2xl p-4 space-y-2.5 border-l-4 border-l-emerald-400">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-emerald-300 font-mono-tech">TAREA 2 // SUB-ENJAMBRE</span>
+          <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">Abstracción Media</span>
+        </div>
+        <p class="text-xs text-slate-300">Hacer que <strong>4 drones (D1–D4)</strong> escolten y protejan al <strong>camión</strong> en movimiento.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-cmd="TASK_2_PROMPT" class="wiz-cmd bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-3 rounded-xl">
+            2. Mostrar Tarea
+          </button>
+          <button data-cmd="TASK_2_EXEC" class="wiz-cmd bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold py-3 rounded-xl">
+            ▶ Ejecutar Escolta
+          </button>
+        </div>
+      </div>
+
+      <!-- TAREA 3 -->
+      <div class="tactical-panel rounded-2xl p-4 space-y-2.5 border-l-4 border-l-amber-400">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-amber-300 font-mono-tech">TAREA 3 // GLOBAL</span>
+          <span class="text-[10px] px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">Abstracción Alta</span>
+        </div>
+        <p class="text-xs text-slate-300">Ordenar a <strong>todos los drones (8)</strong> que ataquen el <strong>Edificio Alto</strong>.</p>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-cmd="TASK_3_PROMPT" class="wiz-cmd bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold py-3 rounded-xl">
+            3. Mostrar Tarea
+          </button>
+          <button data-cmd="TASK_3_EXEC" class="wiz-cmd bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold py-3 rounded-xl">
+            ▶ Ejecutar Ataque
+          </button>
+        </div>
+      </div>
+
+      <!-- Reset y notas -->
+      <button data-cmd="RESET" class="wiz-cmd w-full bg-rose-600/25 hover:bg-rose-600/40 border border-rose-500/40 text-rose-200 font-bold text-xs py-3.5 rounded-2xl">
+        ↺ Reagrupar Enjambre (Estado Inicial)
+      </button>
+
+      <div id="wizard-log-feed" class="tactical-panel rounded-2xl p-3 text-[11px] font-mono-tech text-slate-400 h-28 overflow-y-auto space-y-1">
+        <div>[Sistema] Esperando conexión con visor...</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // =========================================================================
+    // CONFIGURACIÓN Y ESTADO DEL ESTUDIO
+    // =========================================================================
+    const CONFIG = {
+      BOARD_SIZE_M: 1.20,
+      DRONE_COUNT: 8,
+      DRONE_CRUISE_ALTITUDE: 0.14,
+      TABLE_HEIGHT_XR: 0.88,
+      TABLE_DISTANCE_XR: -0.68,
+      LOG_HAND_HZ: 15
+    };
+
+    const TASKS = {
+      IDLE: {
+        title: 'ESPERANDO INSTRUCCIÓN',
+        desc: 'Observa el mapa táctico, el camión en ruta y el enjambre de 8 drones.'
+      },
+      TASK_1: {
+        title: 'TAREA 1: CONTROL INDIVIDUAL',
+        desc: 'Haz un gesto para seleccionar el dron D1 y mandarlo al Punto A (baliza roja).'
+      },
+      TASK_2: {
+        title: 'TAREA 2: ESCOLTA DE SUB-ENJAMBRE',
+        desc: 'Haz un gesto para que 4 drones protejan al camión en movimiento.'
+      },
+      TASK_3: {
+        title: 'TAREA 3: ATAQUE GLOBAL',
+        desc: 'Haz un gesto para que todos los drones ataquen el edificio alto.'
+      }
+    };
+
+    const state = {
+      role: null,
+      roomCode: '4821',
+      mode: 'IDLE', // IDLE | TASK_1_EXEC | TASK_2_EXEC | TASK_3_EXEC
+      currentTaskId: 'IDLE',
+      isXR: false,
+      recording: false,
+      participantId: 'P01',
+      sessionStartMs: 0,
+      lastHandLogMs: 0,
+      events: [],
+      handSamples: [],
+      truckT: 0.12
+    };
+
+    // =========================================================================
+    // COMUNICACIÓN MAGO DE OZ (BroadcastChannel + PeerJS WebRTC)
+    // =========================================================================
+    let bc = null;
+    let peer = null;
+    let activeConn = null;
+
+    function logWizardFeed(msg) {
+      const feed = document.getElementById('wizard-log-feed');
+      if (!feed) return;
+      const line = document.createElement('div');
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      feed.prepend(line);
+    }
+
+    function sendCommand(type, payload = {}) {
+      const msg = { type, payload, ts: Date.now() };
+      if (bc) bc.postMessage(msg);
+      if (activeConn && activeConn.open) activeConn.send(msg);
+      logWizardFeed(`Enviado: ${type}`);
+    }
+
+    function handleIncomingCommand(msg) {
+      if (state.role !== 'PARTICIPANT' || !msg || !msg.type) return;
+      const t = msg.type;
+
+      recordEvent(`CMD_${t}`, msg.payload || {});
+
+      if (t === 'START_SESSION') {
+        state.participantId = msg.payload?.participantId || 'P01';
+        state.sessionStartMs = Date.now();
+        state.recording = true;
+        state.events = [];
+        state.handSamples = [];
+        recordEvent('SESSION_START', { participantId: state.participantId });
+        document.getElementById('rec-badge').textContent = 'GRABANDO LOG';
+        document.getElementById('rec-badge').className = 'text-[10px] font-mono-tech px-2 py-0.5 rounded-full bg-red-600/80 text-white animate-pulse';
+      } else if (t === 'EXPORT_LOG') {
+        downloadSessionJSON();
+      } else if (t === 'TASK_1_PROMPT') {
+        setTaskBanner('TASK_1');
+        pointAMarker.visible = true;
+      } else if (t === 'TASK_1_EXEC') {
+        executeTask1();
+      } else if (t === 'TASK_2_PROMPT') {
+        setTaskBanner('TASK_2');
+      } else if (t === 'TASK_2_EXEC') {
+        executeTask2();
+      } else if (t === 'TASK_3_PROMPT') {
+        setTaskBanner('TASK_3');
+      } else if (t === 'TASK_3_EXEC') {
+        executeTask3();
+      } else if (t === 'RESET') {
+        resetSwarm();
+      }
+    }
+
+    function recordEvent(name, details = {}) {
+      const relMs = state.sessionStartMs ? (Date.now() - state.sessionStartMs) : 0;
+      state.events.push({ event: name, t_ms: relMs, iso: new Date().toISOString(), task: state.currentTaskId, details });
+      const btn = document.getElementById('btn-download-log');
+      if (btn) btn.textContent = `Descargar JSON (${state.events.length} ev)`;
+    }
+
+    function downloadSessionJSON() {
+      const data = {
+        study: 'SWARM-OPS_MR_Gesture_Elicitation',
+        participantId: state.participantId,
+        roomCode: state.roomCode,
+        exportedAt: new Date().toISOString(),
+        events: state.events,
+        handSamplesCount: state.handSamples.length,
+        handSamples: state.handSamples
+      };
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ges_swarm_${state.participantId}_${Date.now()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function initNetworking(role, roomCode) {
+      state.role = role;
+      state.roomCode = roomCode;
+
+      bc = new BroadcastChannel(`swarm_woz_${roomCode}`);
+      bc.onmessage = (e) => handleIncomingCommand(e.data);
+
+      const peerId = `swarm-ops-${roomCode}-${role === 'PARTICIPANT' ? 'xr' : 'wiz'}`;
+      const targetId = `swarm-ops-${roomCode}-${role === 'PARTICIPANT' ? 'wiz' : 'xr'}`;
+
+      peer = new Peer(peerId);
+
+      peer.on('open', () => {
+        if (role === 'PARTICIPANT') {
+          document.getElementById('conn-text-p').textContent = `SALA ${roomCode} (LISTO)`;
+          document.getElementById('conn-dot-p').className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        } else {
+          document.getElementById('wizard-room-label').textContent = `SALA ${roomCode}`;
+          const conn = peer.connect(targetId);
+          setupConn(conn, true);
+        }
+      });
+
+      peer.on('connection', (conn) => {
+        setupConn(conn, role === 'WIZARD');
+      });
+
+      peer.on('error', (err) => {
+        if (role === 'WIZARD') logWizardFeed(`Aviso P2P: ${err.type} (BroadcastChannel sigue activo)`);
+      });
+    }
+
+    function setupConn(conn, isWizard) {
+      activeConn = conn;
+      conn.on('open', () => {
+        if (isWizard) {
+          document.getElementById('conn-dot-w').className = 'w-3 h-3 rounded-full bg-emerald-400';
+          document.getElementById('conn-text-w').textContent = 'Conectado a Quest 3';
+          logWizardFeed('Conexión directa WebRTC establecida.');
+        } else {
+          document.getElementById('conn-dot-p').className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+          document.getElementById('conn-text-p').textContent = `SALA ${state.roomCode} (MAGO OK)`;
+        }
+      });
+      conn.on('data', (data) => handleIncomingCommand(data));
+    }
+
+    // =========================================================================
+    // ESCENA 3D (TERRENO CON CURVAS DE NIVEL, EDIFICIO ALTO, 4 CASAS, CAMIÓN)
+    // =========================================================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.02, 40);
+    camera.position.set(0, 1.05, 1.35);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+    renderer.setClearColor(0x060b12, 1);
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 0.06, 0);
+    controls.maxPolarAngle = Math.PI * 0.48;
+
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.4));
+    const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.8);
+    dirLight.position.set(1.2, 2.4, 1.4);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const tacticalRoot = new THREE.Group();
+    scene.add(tacticalRoot);
+
+    function getRiverCenterX(z) { return Math.sin(z * 4.2) * 0.14 + 0.05; }
+
+    function getTerrainHeight(x, z) {
+      const hill1 = 0.095 * Math.exp(-((x + 0.34) ** 2 + (z + 0.28) ** 2) / 0.045);
+      const hill2 = 0.080 * Math.exp(-((x - 0.36) ** 2 + (z - 0.30) ** 2) / 0.050);
+      const hill3 = 0.055 * Math.exp(-((x + 0.28) ** 2 + (z - 0.34) ** 2) / 0.035);
+      const hill4 = 0.048 * Math.exp(-((x - 0.32) ** 2 + (z + 0.34) ** 2) / 0.040);
+      const undulation = 0.008 * Math.sin(x * 11) * Math.cos(z * 11);
+      const distRiver = Math.abs(x - getRiverCenterX(z));
+      const riverCut = -0.028 * Math.exp(-(distRiver ** 2) / 0.0045);
+      return Math.max(-0.022, hill1 + hill2 + hill3 + hill4 + undulation + riverCut);
+    }
+
+    function addContourLines(parentGroup, stepM = 0.012, majorEvery = 3) {
+      const half = CONFIG.BOARD_SIZE_M / 2;
+      const res = 68;
+      const dx = CONFIG.BOARD_SIZE_M / res;
+      const heights = [];
+      let minH = Infinity, maxH = -Infinity;
+
+      for (let gz = 0; gz <= res; gz++) {
+        const row = [];
+        for (let gx = 0; gx <= res; gx++) {
+          const h = getTerrainHeight(-half + gx * dx, -half + gz * dx);
+          row.push(h);
+          if (h < minH) minH = h;
+          if (h > maxH) maxH = h;
+        }
+        heights.push(row);
+      }
+
+      const minorPts = [], majorPts = [];
+      const interp = (x1, z1, h1, x2, z2, h2, lvl) => {
+        const t = Math.abs(h2 - h1) < 1e-6 ? 0.5 : (lvl - h1) / (h2 - h1);
+        return [x1 + t * (x2 - x1), z1 + t * (z2 - z1)];
+      };
+
+      const startLevel = Math.ceil(Math.max(0.002, minH) / stepM) * stepM;
+      for (let lvl = startLevel, idx = 0; lvl <= maxH; lvl += stepM, idx++) {
+        const target = (idx % majorEvery === 0) ? majorPts : minorPts;
+        const yDraw = lvl + 0.0018;
+        for (let gz = 0; gz < res; gz++) {
+          const z0 = -half + gz * dx, z1 = z0 + dx;
+          for (let gx = 0; gx < res; gx++) {
+            const x0 = -half + gx * dx, x1 = x0 + dx;
+            const h00 = heights[gz][gx], h10 = heights[gz][gx + 1];
+            const h11 = heights[gz + 1][gx + 1], h01 = heights[gz + 1][gx];
+            const c = [];
+            if ((h00 < lvl) !== (h10 < lvl)) c.push(interp(x0, z0, h00, x1, z0, h10, lvl));
+            if ((h10 < lvl) !== (h11 < lvl)) c.push(interp(x1, z0, h10, x1, z1, h11, lvl));
+            if ((h11 < lvl) !== (h01 < lvl)) c.push(interp(x1, z1, h11, x0, z1, h01, lvl));
+            if ((h01 < lvl) !== (h00 < lvl)) c.push(interp(x0, z1, h01, x0, z0, h00, lvl));
+            if (c.length >= 2) target.push(c[0][0], yDraw, c[0][1], c[1][0], yDraw, c[1][1]);
+            if (c.length === 4) target.push(c[2][0], yDraw, c[2][1], c[3][0], yDraw, c[3][1]);
+          }
+        }
+      }
+
+      if (minorPts.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(minorPts, 3));
+        parentGroup.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.25 })));
+      }
+      if (majorPts.length) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(majorPts, 3));
+        parentGroup.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })));
+      }
+    }
+
+    // Ruta del camión
+    const bridgeZ = 0.02;
+    const bridgeX = getRiverCenterX(bridgeZ);
+    const roadCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.54, 0, -0.05),
+      new THREE.Vector3(-0.22, 0, 0.01),
+      new THREE.Vector3(bridgeX, 0, bridgeZ),
+      new THREE.Vector3(0.28, 0, 0.04),
+      new THREE.Vector3(0.52, 0, -0.10)
+    ]);
+
+    const towerPos = new THREE.Vector3(0.40, getTerrainHeight(0.40, -0.22), -0.22);
+    const pointAPos = new THREE.Vector3(-0.26, getTerrainHeight(-0.26, -0.20), -0.20);
+
+    function buildMap() {
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(CONFIG.BOARD_SIZE_M + 0.05, 0.035, CONFIG.BOARD_SIZE_M + 0.05),
+        new THREE.MeshStandardMaterial({ color: 0x0b1322, roughness: 0.4, metalness: 0.75 })
+      );
+      base.position.y = -0.036;
+      tacticalRoot.add(base);
+
+      const terrainGeo = new THREE.PlaneGeometry(CONFIG.BOARD_SIZE_M, CONFIG.BOARD_SIZE_M, 88, 88);
+      terrainGeo.rotateX(-Math.PI / 2);
+      const posAttr = terrainGeo.attributes.position;
+      const colors = [];
+      const col = new THREE.Color();
+      for (let i = 0; i < posAttr.count; i++) {
+        const vx = posAttr.getX(i), vz = posAttr.getZ(i);
+        const vy = getTerrainHeight(vx, vz);
+        posAttr.setY(i, vy);
+        const riverDist = Math.abs(vx - getRiverCenterX(vz));
+        if (vy < -0.005 || riverDist < 0.048) col.setHex(0x1e3a5f);
+        else if (vy > 0.055) col.setHex(0x64748b);
+        else if (vy > 0.025) col.setHex(0x3f6212);
+        else col.setHex(0x2d5a27);
+        colors.push(col.r, col.g, col.b);
+      }
+      terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      terrainGeo.computeVertexNormals();
+      const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true }));
+      terrain.receiveShadow = true;
+      tacticalRoot.add(terrain);
+
+      addContourLines(tacticalRoot, 0.012, 3);
+
+      const water = new THREE.Mesh(
+        new THREE.PlaneGeometry(CONFIG.BOARD_SIZE_M, CONFIG.BOARD_SIZE_M).rotateX(-Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.75 })
+      );
+      water.position.y = -0.009;
+      tacticalRoot.add(water);
+
+      const roadPts = roadCurve.getPoints(48);
+      roadPts.forEach(p => { p.y = Math.max(0.004, getTerrainHeight(p.x, p.z) + 0.002); });
+      tacticalRoot.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(roadPts), new THREE.LineBasicMaterial({ color: 0xe2e8f0 })));
+
+      // Núcleo de 4 casas juntas + casas base
+      const houses = [
+        { x: -0.18, z: -0.08, roof: 0xb91c1c }, { x: -0.24, z: 0.09, roof: 0xc2410c },
+        { x: 0.25, z: -0.08, roof: 0x1d4ed8 },
+        { x: -0.34, z: 0.28, roof: 0xb91c1c }, { x: -0.29, z: 0.28, roof: 0xc2410c },
+        { x: -0.34, z: 0.33, roof: 0x1d4ed8 }, { x: -0.29, z: 0.33, roof: 0xb45309 }
+      ];
+      houses.forEach(h => {
+        const g = new THREE.Group();
+        g.position.set(h.x, getTerrainHeight(h.x, h.z), h.z);
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.024, 0.028), new THREE.MeshStandardMaterial({ color: 0xf1f5f9 }));
+        body.position.y = 0.012;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.018, 4), new THREE.MeshStandardMaterial({ color: h.roof, flatShading: true }));
+        roof.position.y = 0.033;
+        roof.rotation.y = Math.PI / 4;
+        g.add(body, roof);
+        tacticalRoot.add(g);
+      });
+
+      // Edificio alto (objetivo Tarea 3)
+      const tower = new THREE.Group();
+      tower.position.copy(towerPos);
+      const tBody = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.145, 0.048), new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 }));
+      tBody.position.y = 0.0725;
+      tower.add(tBody);
+      for (let f = 0; f < 5; f++) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.008, 0.050), new THREE.MeshBasicMaterial({ color: 0x7dd3fc }));
+        win.position.y = 0.024 + f * 0.024;
+        tower.add(win);
+      }
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.007, 10, 10), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      beacon.position.y = 0.155;
+      tower.add(beacon);
+      tacticalRoot.add(tower);
+    }
+    buildMap();
+
+    // Camión táctico (objetivo Tarea 2)
+    const truckGroup = new THREE.Group();
+    const truckCab = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.024), new THREE.MeshStandardMaterial({ color: 0x10b981 }));
+    truckCab.position.set(0, 0.012, 0.016);
+    const truckCargo = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.022, 0.038), new THREE.MeshStandardMaterial({ color: 0xe2e8f0 }));
+    truckCargo.position.set(0, 0.014, -0.014);
+    truckGroup.add(truckCab, truckCargo);
+    tacticalRoot.add(truckGroup);
+
+    // Marcador Punto A (objetivo Tarea 1)
+    const pointAMarker = new THREE.Group();
+    pointAMarker.position.copy(pointAPos);
+    const pRing = new THREE.Mesh(new THREE.RingGeometry(0.028, 0.038, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide }));
+    pRing.position.y = 0.006;
+    const pPole = new THREE.Mesh(new THREE.CylinderGeometry(0.002, 0.002, 0.11, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+    pPole.position.y = 0.055;
+    pointAMarker.add(pRing, pPole);
+    pointAMarker.visible = false;
+    tacticalRoot.add(pointAMarker);
+
+    // Panel holográfico de instrucción dentro de WebXR
+    const taskCanvas = document.createElement('canvas');
+    taskCanvas.width = 512; taskCanvas.height = 128;
+    const taskCtx = taskCanvas.getContext('2d');
+    const taskTex = new THREE.CanvasTexture(taskCanvas);
+    const taskBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.17),
+      new THREE.MeshBasicMaterial({ map: taskTex, transparent: true })
+    );
+    taskBoard.position.set(0, 0.42, -0.52);
+    tacticalRoot.add(taskBoard);
+
+    function setTaskBanner(taskId) {
+      state.currentTaskId = taskId;
+      const t = TASKS[taskId] || TASKS.IDLE;
+      document.getElementById('hud-task-title').textContent = t.title;
+      document.getElementById('hud-task-desc').textContent = t.desc;
+
+      taskCtx.clearRect(0, 0, 512, 128);
+      taskCtx.fillStyle = 'rgba(9, 16, 28, 0.88)';
+      taskCtx.beginPath(); taskCtx.roundRect(4, 4, 504, 120, 18); taskCtx.fill();
+      taskCtx.strokeStyle = '#38bdf8'; taskCtx.lineWidth = 3; taskCtx.stroke();
+      taskCtx.fillStyle = '#38bdf8'; taskCtx.font = 'bold 24px monospace';
+      taskCtx.fillText(t.title, 26, 44);
+      taskCtx.fillStyle = '#f8fafc'; taskCtx.font = '18px sans-serif';
+      taskCtx.fillText(t.desc.slice(0, 56), 26, 80);
+      if (t.desc.length > 56) taskCtx.fillText(t.desc.slice(56), 26, 106);
+      taskTex.needsUpdate = true;
+    }
+    setTaskBanner('IDLE');
+
+    // Drones + láseres de ataque
+    const drones = [];
+    const laserBeams = [];
+    const attackBeamsGroup = new THREE.Group();
+    attackBeamsGroup.visible = false;
+    tacticalRoot.add(attackBeamsGroup);
+
+    function makeDroneLabel(i) {
+      const c = document.createElement('canvas'); c.width = 96; c.height = 48;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fillRect(4, 4, 88, 40);
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 3; ctx.strokeRect(4, 4, 88, 40);
+      ctx.fillStyle = '#fff'; ctx.font = 'bold 24px monospace'; ctx.textAlign = 'center';
+      ctx.fillText(`D${i + 1}`, 48, 32);
+      return new THREE.CanvasTexture(c);
+    }
+
+    for (let i = 0; i < CONFIG.DRONE_COUNT; i++) {
+      const g = new THREE.Group();
+      const hull = new THREE.Mesh(new THREE.OctahedronGeometry(0.015, 1), new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 }));
+      hull.scale.set(1.2, 0.65, 1.35);
+      const ledMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const led = new THREE.Mesh(new THREE.SphereGeometry(0.005, 8, 8), ledMat);
+      led.position.set(0, 0.008, 0.015);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeDroneLabel(i), transparent: true }));
+      sprite.scale.set(0.048, 0.024, 1); sprite.position.y = 0.032;
+      g.add(hull, led, sprite);
+      const a = (i / CONFIG.DRONE_COUNT) * Math.PI * 2;
+      g.position.set(Math.cos(a) * 0.24, 0.16, Math.sin(a) * 0.24);
+      tacticalRoot.add(g);
+      drones.push({ id: i, mesh: g, ledMat, vel: new THREE.Vector3(), target: g.position.clone() });
+
+      const beamGeo = new THREE.CylinderGeometry(0.0022, 0.004, 1, 8);
+      beamGeo.translate(0, 0.5, 0); beamGeo.rotateX(Math.PI / 2);
+      const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+      attackBeamsGroup.add(beam);
+      laserBeams.push(beam);
+    }
+
+    // Acciones WoZ
+    function executeTask1() {
+      state.mode = 'TASK_1_EXEC';
+      pointAMarker.visible = true;
+      attackBeamsGroup.visible = false;
+      drones.forEach((d, i) => {
+        if (i === 0) {
+          d.ledMat.color.setHex(0xef4444);
+          d.target.set(pointAPos.x, pointAPos.y + 0.11, pointAPos.z);
+        } else {
+          d.ledMat.color.setHex(0x38bdf8);
+        }
+      });
+    }
+
+    function executeTask2() {
+      state.mode = 'TASK_2_EXEC';
+      attackBeamsGroup.visible = false;
+      drones.forEach((d, i) => {
+        d.ledMat.color.setHex(i < 4 ? 0x10b981 : 0x64748b);
+      });
+    }
+
+    function executeTask3() {
+      state.mode = 'TASK_3_EXEC';
+      attackBeamsGroup.visible = true;
+      drones.forEach((d, i) => {
+        d.ledMat.color.setHex(0xf97316);
+        const a = (i / CONFIG.DRONE_COUNT) * Math.PI * 2;
+        d.target.set(towerPos.x + Math.cos(a) * 0.13, towerPos.y + 0.19, towerPos.z + Math.sin(a) * 0.13);
+      });
+    }
+
+    function resetSwarm() {
+      state.mode = 'IDLE';
+      pointAMarker.visible = false;
+      attackBeamsGroup.visible = false;
+      setTaskBanner('IDLE');
+      drones.forEach(d => d.ledMat.color.setHex(0x38bdf8));
+    }
+
+    // =========================================================================
+    // MANOS WEBXR (REGISTRO DE ARTICULACIONES PARA ANÁLISIS A POSTERIORI)
+    // =========================================================================
+    const hands = [renderer.xr.getHand(0), renderer.xr.getHand(1)];
+    hands.forEach(h => scene.add(h));
+
+    function sampleHandsIfRecording() {
+      if (!state.recording || !state.isXR) return;
+      const now = Date.now();
+      if (now - state.lastHandLogMs < (1000 / CONFIG.LOG_HAND_HZ)) return;
+      state.lastHandLogMs = now;
+
+      const snapshot = { t_ms: now - state.sessionStartMs, task: state.currentTaskId, hands: [] };
+      hands.forEach((h, idx) => {
+        if (!h.joints || !h.joints['wrist'] || !h.joints['wrist'].visible) return;
+        const jData = {};
+        ['wrist', 'thumb-tip', 'index-finger-tip', 'middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip', 'middle-finger-metacarpal'].forEach(name => {
+          const j = h.joints[name];
+          if (j && j.visible) {
+            const p = tacticalRoot.worldToLocal(j.position.clone());
+            jData[name] = [Number(p.x.toFixed(3)), Number(p.y.toFixed(3)), Number(p.z.toFixed(3))];
+          }
+        });
+        snapshot.hands.push({ handIndex: idx, joints: jData });
+      });
+      if (snapshot.hands.length > 0) state.handSamples.push(snapshot);
+    }
+
+    // =========================================================================
+    // EVENTOS DE INTERFAZ Y WEBXR
+    // =========================================================================
+    document.getElementById('btn-choose-participant').addEventListener('click', () => {
+      const code = document.getElementById('room-code-input').value.trim() || '4821';
+      document.getElementById('role-modal').classList.add('hidden');
+      document.getElementById('participant-hud').classList.remove('hidden');
+      initNetworking('PARTICIPANT', code);
+      setupWebXR();
+    });
+
+    document.getElementById('btn-choose-wizard').addEventListener('click', () => {
+      const code = document.getElementById('room-code-input').value.trim() || '4821';
+      document.getElementById('role-modal').classList.add('hidden');
+      document.getElementById('wizard-ui').classList.remove('hidden');
+      initNetworking('WIZARD', code);
+    });
+
+    document.getElementById('btn-download-log').addEventListener('click', downloadSessionJSON);
+
+    document.querySelectorAll('.wiz-cmd').forEach(btn => {
+      btn.addEventListener('click', () => sendCommand(btn.dataset.cmd));
+    });
+
+    let wizTimerInterval = null;
+    document.getElementById('wiz-btn-start-session').addEventListener('click', () => {
+      const pid = document.getElementById('participant-id-input').value.trim() || 'P01';
+      sendCommand('START_SESSION', { participantId: pid });
+      const start = Date.now();
+      clearInterval(wizTimerInterval);
+      wizTimerInterval = setInterval(() => {
+        const s = Math.floor((Date.now() - start) / 1000);
+        document.getElementById('wizard-timer').textContent =
+          `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+      }, 1000);
+    });
+
+    document.getElementById('wiz-btn-export-log').addEventListener('click', () => sendCommand('EXPORT_LOG'));
+
+    async function setupWebXR() {
+      const btn = document.getElementById('btn-enter-xr');
+      const lbl = document.getElementById('btn-xr-label');
+      if (!('xr' in navigator)) { btn.disabled = true; lbl.textContent = 'WebXR no disponible'; return; }
+      const supported = await navigator.xr.isSessionSupported('immersive-ar');
+      if (!supported) { btn.disabled = true; lbl.textContent = 'MR no soportada'; return; }
+      lbl.textContent = 'Entrar en Realidad Mixta (Quest 3)';
+      btn.addEventListener('click', async () => {
+        const session = await navigator.xr.requestSession('immersive-ar', {
+          requiredFeatures: ['local-floor'],
+          optionalFeatures: ['hand-tracking']
+        });
+        renderer.xr.setReferenceSpaceType('local-floor');
+        await renderer.xr.setSession(session);
+      });
+    }
+
+    renderer.xr.addEventListener('sessionstart', () => {
+      state.isXR = true;
+      renderer.setClearColor(0x000000, 0);
+      controls.enabled = false;
+      tacticalRoot.position.set(0, CONFIG.TABLE_HEIGHT_XR, CONFIG.TABLE_DISTANCE_XR);
+      document.getElementById('participant-hud').classList.add('hidden');
+    });
+
+    renderer.xr.addEventListener('sessionend', () => {
+      state.isXR = false;
+      renderer.setClearColor(0x060b12, 1);
+      controls.enabled = true;
+      tacticalRoot.position.set(0, 0, 0);
+      document.getElementById('participant-hud').classList.remove('hidden');
+    });
+
+    // Bucle principal
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => {
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.getElapsedTime();
+
+      // Movimiento continuo del camión por la carretera
+      state.truckT = (state.truckT + dt * 0.035) % 1.0;
+      const p = roadCurve.getPoint(state.truckT);
+      const pNext = roadCurve.getPoint((state.truckT + 0.02) % 1.0);
+      const ty = Math.max(0.004, getTerrainHeight(p.x, p.z));
+      truckGroup.position.set(p.x, ty, p.z);
+      truckGroup.lookAt(pNext.x, ty, pNext.z);
+
+      // Comportamiento de los drones según el estado WoZ
+      if (state.mode === 'IDLE') {
+        drones.forEach((d, i) => {
+          const a = t * 0.25 + (i / CONFIG.DRONE_COUNT) * Math.PI * 2;
+          d.target.set(Math.cos(a) * 0.25, getTerrainHeight(Math.cos(a) * 0.25, Math.sin(a) * 0.25) + CONFIG.DRONE_CRUISE_ALTITUDE, Math.sin(a) * 0.25);
+        });
+      } else if (state.mode === 'TASK_2_EXEC') {
+        drones.forEach((d, i) => {
+          if (i < 4) {
+            const a = t * 1.4 + (i / 4) * Math.PI * 2;
+            d.target.set(p.x + Math.cos(a) * 0.085, ty + 0.095, p.z + Math.sin(a) * 0.085);
+          } else {
+            const a = t * 0.2 + ((i - 4) / 4) * Math.PI * 2;
+            d.target.set(Math.cos(a) * 0.34, 0.16, Math.sin(a) * 0.34);
+          }
+        });
+      } else if (state.mode === 'TASK_3_EXEC') {
+        const aim = new THREE.Vector3(towerPos.x, towerPos.y + 0.09, towerPos.z);
+        drones.forEach((d, i) => {
+          laserBeams[i].position.copy(d.mesh.position);
+          laserBeams[i].lookAt(aim);
+          laserBeams[i].scale.set(1, 1, d.mesh.position.distanceTo(aim));
+        });
+      }
+
+      drones.forEach(d => {
+        const steer = new THREE.Vector3().subVectors(d.target, d.mesh.position).multiplyScalar(3.2);
+        d.vel.lerp(steer, Math.min(1, dt * 5));
+        d.mesh.position.addScaledVector(d.vel, dt);
+      });
+
+      sampleHandsIfRecording();
+      if (!state.isXR) controls.update();
+      renderer.render(scene, camera);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
